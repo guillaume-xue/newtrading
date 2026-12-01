@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useCallback } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { useRouter } from 'next/navigation';
 
@@ -24,17 +24,46 @@ export interface ScreenerItem {
 export type SortField = 'name' | 'currentPrice' | 'pnlPercent' | 'unrealizedPnL';
 export type SortOrder = 'asc' | 'desc';
 
-interface ScreenerTableProps {
+export interface ScreenerTableProps {
   items: ScreenerItem[];
   isLoading?: boolean;
+  errorMessage?: string | null;
+  onRetry?: () => void;
   sortField?: SortField;
   sortOrder?: SortOrder;
   onSort?: (field: SortField) => void;
 }
 
-export const ScreenerTable: React.FC<ScreenerTableProps> = ({
+const SKELETON_ROWS = [1, 2, 3, 4, 5, 6] as const;
+
+/**
+ * Formate un montant monétaire en chiffres tabulaires (locale FR).
+ */
+function formatPrice(val: number): string {
+  const safe = Number.isFinite(val) ? val : 0;
+  return `${safe.toLocaleString('fr-FR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} $`;
+}
+
+/**
+ * Formate un P&L monétaire avec signe explicite (+ / -).
+ */
+function formatCurrencyPnL(val: number): string {
+  const safe = Number.isFinite(val) ? val : 0;
+  const sign = safe >= 0 ? '+' : '';
+  return `${sign}${safe.toLocaleString('fr-FR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} $`;
+}
+
+export const ScreenerTable: React.FC<ScreenerTableProps> = React.memo(({
   items,
   isLoading = false,
+  errorMessage = null,
+  onRetry,
   sortField,
   sortOrder,
   onSort,
@@ -47,24 +76,28 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
   const textMuted = colors['colors_text_secondary'];
   const borderColor = colors['colors_divider_text'];
 
-  const formatPrice = (val: number) =>
-    `${val.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
-
-  const formatCurrencyPnL = (val: number) => {
-    const sign = val >= 0 ? '+' : '';
-    return `${sign}${val.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
-  };
+  const handleNavigateTrade = useCallback(
+    (symbol: string) => {
+      router.push(`/trade?symbol=${encodeURIComponent(symbol)}`);
+    },
+    [router]
+  );
 
   const renderSortIndicator = (field: SortField) => {
     if (sortField !== field) return null;
-    return <Text style={[styles.sortIndicator, { color: textPrimary }]}>{sortOrder === 'asc' ? ' ▲' : ' ▼'}</Text>;
+    return (
+      <Text style={[styles.sortIndicator, { color: textPrimary }]}>
+        {sortOrder === 'asc' ? ' ▲' : ' ▼'}
+      </Text>
+    );
   };
 
   return (
     <View style={styles.tableWrapper}>
-      {/* 1. En-tête des colonnes */}
+      {/* 1. En-tête des colonnes triables */}
       <View style={[styles.headerRow, { borderBottomColor: borderColor }]}>
         <Pressable
+          accessibilityRole="button"
           onPress={() => onSort?.('name')}
           style={[styles.headerCell, styles.colAsset]}
         >
@@ -80,6 +113,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
         </View>
 
         <Pressable
+          accessibilityRole="button"
           onPress={() => onSort?.('currentPrice')}
           style={[styles.headerCell, styles.colCurrentPrice]}
         >
@@ -95,6 +129,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
         </View>
 
         <Pressable
+          accessibilityRole="button"
           onPress={() => onSort?.('unrealizedPnL')}
           style={[styles.headerCell, styles.colPnlDollar]}
         >
@@ -104,6 +139,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
         </Pressable>
 
         <Pressable
+          accessibilityRole="button"
           onPress={() => onSort?.('pnlPercent')}
           style={[styles.headerCell, styles.colPnlPercent]}
         >
@@ -117,10 +153,10 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
         </View>
       </View>
 
-      {/* 2. État de chargement Skeleton */}
+      {/* 2. États d'interface : Chargement (Skeleton), Erreur, Vide, Données */}
       {isLoading ? (
         <View style={styles.skeletonContainer}>
-          {[1, 2, 3, 4, 5, 6].map((idx) => (
+          {SKELETON_ROWS.map((idx) => (
             <View
               key={idx}
               style={[
@@ -133,6 +169,22 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
             />
           ))}
         </View>
+      ) : errorMessage ? (
+        <View style={styles.emptyContainer}>
+          <Text style={[styles.emptyText, { color: textMuted }]}>
+            {errorMessage}
+          </Text>
+          {onRetry ? (
+            <Button
+              label="Réessayer"
+              variant="outline"
+              shape="rounded"
+              size="sm"
+              onPress={onRetry}
+              style={styles.retryBtn}
+            />
+          ) : null}
+        </View>
       ) : items.length === 0 ? (
         <View style={styles.emptyContainer}>
           <Text style={[styles.emptyText, { color: textMuted }]}>
@@ -140,7 +192,6 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
           </Text>
         </View>
       ) : (
-        /* 3. Lignes de données */
         items.map((item) => {
           const totalValuation = item.quantity * item.currentPrice;
           const isPositivePnL = item.unrealizedPnL >= 0;
@@ -153,7 +204,6 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
               key={item.id}
               style={[styles.dataRow, { borderBottomColor: borderColor }]}
             >
-              {/* ACTIF / TICKER */}
               <View style={[styles.cell, styles.colAsset]}>
                 <MarketTickerInfo
                   title={item.name}
@@ -164,21 +214,18 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                 />
               </View>
 
-              {/* PRIX MOYEN (PRU) */}
               <View style={[styles.cell, styles.colPru]}>
                 <Text style={[styles.numericValue, { color: textPrimary }]}>
                   {formatPrice(item.avgPrice)}
                 </Text>
               </View>
 
-              {/* COURS ACTUEL */}
               <View style={[styles.cell, styles.colCurrentPrice]}>
                 <Text style={[styles.numericValue, { color: textPrimary }]}>
                   {formatPrice(item.currentPrice)}
                 </Text>
               </View>
 
-              {/* QUANTITÉ / VALORISATION */}
               <View style={[styles.cell, styles.colValuation]}>
                 <Text style={[styles.numericValue, { color: textPrimary }]}>
                   {formatPrice(totalValuation)}
@@ -192,14 +239,12 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                 </Text>
               </View>
 
-              {/* P&L NON RÉALISÉ ($) */}
               <View style={[styles.cell, styles.colPnlDollar]}>
                 <Text style={[styles.numericValue, { color: pnlColor }]}>
                   {formatCurrencyPnL(item.unrealizedPnL)}
                 </Text>
               </View>
 
-              {/* P&L (%) */}
               <View style={[styles.cell, styles.colPnlPercent]}>
                 <PercentageBadge
                   value={item.pnlPercent}
@@ -207,16 +252,13 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                 />
               </View>
 
-              {/* ACTION */}
               <View style={[styles.cell, styles.colAction]}>
                 <Button
                   label="Gérer"
                   variant="outline"
                   shape="rounded"
                   size="sm"
-                  onPress={() =>
-                    router.push(`/trade?symbol=${encodeURIComponent(item.symbol)}`)
-                  }
+                  onPress={() => handleNavigateTrade(item.symbol)}
                   labelStyle={{
                     color: textPrimary,
                     fontWeight: '600',
@@ -236,7 +278,9 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
       )}
     </View>
   );
-};
+});
+
+ScreenerTable.displayName = 'ScreenerTable';
 
 const styles = StyleSheet.create({
   tableWrapper: {
@@ -357,9 +401,13 @@ const styles = StyleSheet.create({
   emptyContainer: {
     paddingVertical: 48,
     alignItems: 'center',
+    gap: 12,
   },
   emptyText: {
     fontSize: 14,
+  },
+  retryBtn: {
+    marginTop: 4,
   },
 });
 
