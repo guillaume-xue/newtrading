@@ -6,7 +6,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'next/navigation';
 
 import { AuthModalType } from '@/screens/AuthSelectionScreen';
-import { MarketHeatmapWidget } from '@/components/features/market/components/MarketHeatmapWidget';
+import { MarketHeatmapWidget } from '@/components/market/components/MarketHeatmapWidget';
 import { useAppTheme } from '@/theme/ThemeContext';
 
 import { INDICES_DATA, STOCKS_DATA } from './home/homeMarketData';

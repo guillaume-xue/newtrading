@@ -2,87 +2,113 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable } from 'react-native';
 
 import { AuthModalShell } from './AuthModalShell';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
 import { useAuthStore } from '@/lib/stores/useAuthStore';
 import { useAppTheme } from '@/theme/ThemeContext';
+import {
+  LOGIN_MODAL_CARD_STYLE,
+  isValidLoginCredentials,
+  loginModalStyles as styles,
+  resolveLoginModalThemeStyle,
+} from './login-modal.styles';
 
-interface LoginModalProps {
+/* ============================================================================
+ * Types publics
+ * ========================================================================== */
+
+export interface LoginModalProps {
+  /** Contrôle l'affichage de la modale de connexion. */
   visible: boolean;
+  /** Ferme la modale. */
   onClose: () => void;
+  /** Déclenché après une authentification réussie. */
   onSuccess: () => void;
+  /** Permet de basculer vers la modale d'inscription. */
   onNavigateToSignUp?: () => void;
 }
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
 
-export const LoginModal: React.FC<LoginModalProps> = ({
-  visible,
-  onClose,
-  onSuccess,
-  onNavigateToSignUp,
-}) => {
-  const { theme } = useAppTheme();
-  const { colors, primitives } = theme;
-  const { login, isLoading, error, clearError } = useAuthStore();
+/**
+ * Modale d'authentification par e-mail et mot de passe pour l'espace
+ * NewTrading.
+ */
+export const LoginModal: React.FC<LoginModalProps> = React.memo(
+  ({
+    visible,
+    onClose,
+    onSuccess,
+    onNavigateToSignUp,
+  }) => {
+    const { theme } = useAppTheme();
+    const { colors, primitives } = theme;
+    const { login, isLoading, error, clearError } = useAuthStore();
 
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
 
-  // Efface l'erreur serveur dès que l'utilisateur modifie ses identifiants[span_58](start_span)[span_58](end_span)
-  useEffect(() => {
-    if (error) {
+    // Efface l'erreur serveur dès que l'utilisateur modifie ses identifiants
+    useEffect(() => {
+      if (error) {
+        clearError();
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [email, password]);
+
+    const resetForm = useCallback(() => {
+      setEmail('');
+      setPassword('');
       clearError();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [email, password]);
+    }, [clearError]);
 
-  const isValid = useMemo(
-    () => EMAIL_REGEX.test(email.trim()) && password.length >= 1,
-    [email, password]
-  );
+    useEffect(() => {
+      if (!visible) {
+        setEmail('');
+        setPassword('');
+      }
+    }, [visible]);
 
-  const resetForm = useCallback(() => {
-    setEmail('');
-    setPassword('');
-    clearError();
-  }, [clearError]);
+    const isValid = useMemo(
+      () => isValidLoginCredentials(email, password),
+      [email, password]
+    );
 
-  const handleClose = useCallback(() => {
-    resetForm();
-    onClose();
-  }, [resetForm, onClose]);
+    const themed = useMemo(
+      () => resolveLoginModalThemeStyle(colors, primitives),
+      [colors, primitives]
+    );
 
-  const handleSubmit = useCallback(async () => {
-    if (!isValid || isLoading) return;
-    try {
-      await login({ email: email.trim(), password });
+    const handleClose = useCallback(() => {
       resetForm();
       onClose();
-      onSuccess();
-    } catch {
-      // Erreur exposée par useAuthStore[span_59](start_span)[span_59](end_span)
-    }
-  }, [isValid, isLoading, login, email, password, resetForm, onClose, onSuccess]);
+    }, [resetForm, onClose]);
 
-  const handleSwitchToSignUp = useCallback(() => {
-    if (!onNavigateToSignUp) return;
-    resetForm();
-    onNavigateToSignUp();
-  }, [onNavigateToSignUp, resetForm]);
+    const handleSubmit = useCallback(async () => {
+      if (!isValid || isLoading) return;
+      try {
+        await login({ email: email.trim(), password });
+        resetForm();
+        onClose();
+        onSuccess();
+      } catch {
+        // L'erreur est déjà exposée par useAuthStore
+      }
+    }, [isValid, isLoading, login, email, password, resetForm, onClose, onSuccess]);
 
-  return (
-    <AuthModalShell
-      visible={visible}
-      onClose={handleClose}
-      title="Se connecter"
-      subtitle="Accédez à votre espace NewTrading"
-      error={error}
-      cardStyle={{ width: 480, minHeight: 400 }}
-      footer={
+    const handleSwitchToSignUp = useCallback(() => {
+      if (!onNavigateToSignUp) return;
+      resetForm();
+      onNavigateToSignUp();
+    }, [onNavigateToSignUp, resetForm]);
+
+    const submitFooter = useMemo(
+      () => (
         <Button
           label="Se connecter"
           variant="primary"
@@ -93,80 +119,62 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           style={styles.submitButton}
           onPress={handleSubmit}
         />
-      }
-    >
-      <View style={styles.fieldsGap}>
-        <InputField
-          placeholder="E-mail"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="next"
-        />
+      ),
+      [isValid, isLoading, handleSubmit]
+    );
 
-        <InputField
-          placeholder="Mot de passe"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="done"
-          onSubmitEditing={handleSubmit}
-        />
-      </View>
+    return (
+      <AuthModalShell
+        visible={visible}
+        onClose={handleClose}
+        title="Se connecter"
+        subtitle="Accédez à votre espace NewTrading"
+        error={error}
+        cardStyle={LOGIN_MODAL_CARD_STYLE}
+        footer={submitFooter}
+      >
+        <View style={styles.fieldsGap}>
+          <InputField
+            placeholder="E-mail"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="next"
+          />
 
-      {onNavigateToSignUp ? (
-        <View style={styles.footerLinkRow}>
-          <Text
-            style={{
-              color: colors['colors_text_secondary'],
-              fontSize: primitives['typography_font size_font-size-12'] ?? 12,
-            }}
-          >
-            Pas encore de compte ?
-          </Text>
-          <Pressable onPress={handleSwitchToSignUp}>
-            <Text
-              style={[
-                styles.linkText,
-                {
-                  color: colors['colors_badge_primary-action-bg'],
-                  fontSize: primitives['typography_font size_font-size-12'] ?? 12,
-                },
-              ]}
-            >
-              S&apos;inscrire
-            </Text>
-          </Pressable>
+          <InputField
+            placeholder="Mot de passe"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="done"
+            onSubmitEditing={handleSubmit}
+          />
         </View>
-      ) : null}
-    </AuthModalShell>
-  );
-};
 
-const styles = StyleSheet.create({
-  fieldsGap: {
-    width: '100%',
-    gap: 12,
-  },
-  footerLinkRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 16,
-    gap: 6,
-  },
-  linkText: {
-    fontWeight: '600',
-  },
-  submitButton: {
-    width: '100%',
-    maxWidth: 380,
-    height: 48,
-  },
-});
+        {onNavigateToSignUp ? (
+          <View style={styles.footerLinkRow}>
+            <Text style={themed.secondaryTextStyle}>
+              Pas encore de compte ?
+            </Text>
+            <Pressable
+              onPress={handleSwitchToSignUp}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.linkText, themed.linkTextThemeStyle]}>
+                S&apos;inscrire
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </AuthModalShell>
+    );
+  }
+);
+LoginModal.displayName = 'LoginModal';
 
 export default LoginModal;

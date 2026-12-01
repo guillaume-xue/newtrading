@@ -4,7 +4,7 @@
 import React, { useMemo } from 'react';
 import { View, ScrollView, StyleSheet } from 'react-native';
 
-import { TopMarketTickerBar } from '@/components/layout/TopMarketTickerBar';
+import { TopMarketTickerBar } from '@/components/market/components/TopMarketTickerBar';
 import { AppHeader, HeaderVariant } from '@/components/layout/AppHeader';
 import { AppFooter } from '@/components/layout/AppFooter';
 import { AuthSelectionScreen, AuthModalType } from '@/screens/AuthSelectionScreen';

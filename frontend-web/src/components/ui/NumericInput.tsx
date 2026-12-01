@@ -1,56 +1,64 @@
+// src/components/ui/NumericInput.tsx
 'use client';
 
-import React from 'react';
-import { StyleSheet } from 'react-native';
+import React, { useCallback } from 'react';
 import { InputField, InputFieldProps } from './InputField';
+import {
+  numericInputStyles as styles,
+  sanitizeNumericInput,
+} from './numeric-input.styles';
+
+export { sanitizeNumericInput } from './numeric-input.styles';
+
+/* ============================================================================
+ * Types publics
+ * ========================================================================== */
 
 export interface NumericInputProps
   extends Omit<InputFieldProps, 'keyboardType' | 'onChangeText'> {
+  /** Callback déclenché avec la valeur numérique nettoyée. */
   onChangeText?: (value: string) => void;
+  /** Nombre maximal de décimales autorisées après le point décimal. */
   decimalScale?: number;
+  /** Autorise ou non le signe négatif (`-`) en début de saisie. */
   allowNegative?: boolean;
 }
 
-export const sanitizeNumericInput = (
-  value: string,
-  decimalScale = 2,
-  allowNegative = false,
-): string => {
-  const normalizedValue = value.replace(/,/g, '.');
-  const sign = allowNegative && normalizedValue.startsWith('-') ? '-' : '';
-  const unsignedValue = normalizedValue.replace(/-/g, '');
-  const [integerPart = '', ...fractionParts] = unsignedValue.split('.');
-  const hasDecimalSeparator = fractionParts.length > 0;
-  const fractionPart = fractionParts.join('').slice(0, Math.max(0, decimalScale));
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
 
-  return `${sign}${integerPart.replace(/[^0-9]/g, '')}${
-    hasDecimalSeparator ? `.${fractionPart}` : ''
-  }`;
-};
+/**
+ * Champ de saisie numérique financier basé sur `InputField`, avec alignement
+ * tabulaire (`tabular-nums`), clavier décimal et filtrage des caractères.
+ */
+export const NumericInput: React.FC<NumericInputProps> = React.memo(
+  ({
+    decimalScale = 2,
+    allowNegative = false,
+    onChangeText,
+    style,
+    ...props
+  }) => {
+    const handleChangeText = useCallback(
+      (value: string) => {
+        onChangeText?.(
+          sanitizeNumericInput(value, decimalScale, allowNegative)
+        );
+      },
+      [decimalScale, allowNegative, onChangeText]
+    );
 
-export const NumericInput: React.FC<NumericInputProps> = ({
-  decimalScale = 2,
-  allowNegative = false,
-  onChangeText,
-  style,
-  ...props
-}) => {
-  const handleChangeText = (value: string) => {
-    onChangeText?.(sanitizeNumericInput(value, decimalScale, allowNegative));
-  };
+    return (
+      <InputField
+        {...props}
+        style={[styles.tabularInput, style]}
+        keyboardType="decimal-pad"
+        onChangeText={handleChangeText}
+      />
+    );
+  }
+);
+NumericInput.displayName = 'NumericInput';
 
-  return (
-    <InputField
-      {...props}
-      style={[styles.tabularInput, style]}
-      keyboardType="decimal-pad"
-      onChangeText={handleChangeText}
-    />
-  );
-};
-
-const styles = StyleSheet.create({
-  tabularInput: {
-    fontVariant: ['tabular-nums'],
-  },
-});
+export default NumericInput;

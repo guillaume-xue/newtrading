@@ -1,55 +1,61 @@
+// src/components/ui/HDivider.tsx
 'use client';
 
-import React from 'react';
-import { View, Text, StyleSheet, StyleProp, ViewStyle } from 'react-native';
+import React, { useMemo } from 'react';
+import { View, Text, StyleProp, ViewStyle } from 'react-native';
 import { useAppTheme } from '@/theme/ThemeContext';
+import {
+  dividerStyles as styles,
+  resolveDividerColors,
+} from './divider.styles';
+
+/* ============================================================================
+ * Types publics
+ * ========================================================================== */
 
 export interface HDividerProps {
+  /** Libellé horizontal optionnel centré entre deux lignes (ex. "ou"). */
   label?: string;
+  /** Styles additionnels appliqués au conteneur du séparateur. */
   style?: StyleProp<ViewStyle>;
 }
 
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
+
+/**
+ * Séparateur horizontal pleine largeur adaptatif au thème, avec prise en charge
+ * d'un libellé centré.
+ */
 export const HDivider: React.FC<HDividerProps> = React.memo(({ label, style }) => {
   const { theme } = useAppTheme();
-  const { colors } = theme;
-
-  const lineColor = colors['colors_divider_text'];
-  const textColor = colors['colors_text_secondary'];
+  const { lineColor, textColor } = useMemo(
+    () => resolveDividerColors(theme.colors),
+    [theme.colors]
+  );
 
   return (
-    <View style={[styles.container, style]} accessibilityRole="separator">
-      <View style={[styles.line, { backgroundColor: lineColor }]} />
+    <View
+      style={[styles.horizontalContainer, style]}
+      accessibilityRole="separator"
+      accessibilityLabel={label}
+    >
+      <View style={[styles.horizontalLine, { backgroundColor: lineColor }]} />
 
       {label ? (
-        <Text style={[styles.label, { color: textColor }]} numberOfLines={1}>
+        <Text
+          style={[styles.horizontalLabel, { color: textColor }]}
+          numberOfLines={1}
+        >
           {label}
         </Text>
       ) : null}
 
-      <View style={[styles.line, { backgroundColor: lineColor }]} />
+      <View style={[styles.horizontalLine, { backgroundColor: lineColor }]} />
     </View>
   );
 });
 HDivider.displayName = 'HDivider';
-
-const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    width: '100%',
-    marginVertical: 16,
-  },
-  line: {
-    flex: 1,
-    height: 1,
-  },
-  label: {
-    paddingHorizontal: 12,
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '500',
-    textAlign: 'center',
-  },
-});
 
 export default HDivider;

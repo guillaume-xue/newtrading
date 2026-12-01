@@ -1,11 +1,10 @@
+// src/screens/AuthSelectionScreen.tsx
 'use client';
 
-// src/screens/AuthSelectionScreen.tsx
 import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   Pressable,
   ScrollView,
 } from 'react-native';
@@ -17,329 +16,267 @@ import { HDivider } from '@/components/ui/HDivider';
 import { SignUpModal } from '@/components/auth/SignUpModal';
 import { LoginModal } from '@/components/auth/LoginModal';
 import { useAppTheme } from '@/theme/ThemeContext';
+import {
+  AuthModalType,
+  ResolvedAuthSelectionTheme,
+  authSelectionScreenStyles as styles,
+  resolveAuthSelectionTheme,
+} from './auth-selection-screen.styles';
 
-export type AuthModalType = 'login' | 'signup' | null;
+export type { AuthModalType } from './auth-selection-screen.styles';
 
-interface AuthSelectionScreenProps {
+export interface AuthSelectionScreenProps {
+  /** Mode initial affiché par défaut (`"login"` ou `"signup"`), sans ouvrir la modale au chargement. */
   initialModal?: AuthModalType;
+  /** Callback invoqué lorsque le mode actif (`login` / `signup`) change. */
   onModalChange: (modal: AuthModalType) => void;
+  /** Callback déclenché après authentification réussie. */
   onAuthSuccess: () => void;
+  /** Callback optionnel pour revenir vers l'écran précédent. */
   onBack?: () => void;
 }
 
-export const AuthSelectionScreen: React.FC<AuthSelectionScreenProps> = ({
-  initialModal = null,
-  onModalChange,
-  onAuthSuccess,
-  onBack,
-}) => {
-  const { theme } = useAppTheme();
-  const { colors, isDark } = theme;
+/* ============================================================================
+ * Sous-composants internes
+ * ========================================================================== */
 
-  // Toujours fermée au chargement initial : s'ouvre uniquement au clic sur le bouton e-mail[span_12](start_span)[span_12](end_span)[span_13](start_span)[span_13](end_span)
-  const [activeModal, setActiveModal] = useState<AuthModalType>(null);
+interface AuthActionsBlockProps {
+  isSignUpMode: boolean;
+  themed: ResolvedAuthSelectionTheme;
+  onOpenModal: (modal: Exclude<AuthModalType, null>) => void;
+}
 
-  const closeModal = useCallback(() => {
-    setActiveModal(null);
-  }, []);
+/** Bloc central : fournisseurs SSO, séparation et action e-mail + mentions légales. */
+const AuthActionsBlock: React.FC<AuthActionsBlockProps> = React.memo(
+  ({ isSignUpMode, themed, onOpenModal }) => {
+    const handleEmailActionPress = useCallback(() => {
+      onOpenModal(isSignUpMode ? 'signup' : 'login');
+    }, [isSignUpMode, onOpenModal]);
 
-  // Change le mode (connexion / inscription) sans ouvrir la modale[span_14](start_span)[span_14](end_span)[span_15](start_span)[span_15](end_span)
-  const changeAuthMode = useCallback(
-    (modal: Exclude<AuthModalType, null>) => {
-      setActiveModal(null);
-      onModalChange(modal);
-    },
-    [onModalChange]
-  );
-
-  // Ouvre explicitement la modale au clic sur le bouton e-mail[span_16](start_span)[span_16](end_span)[span_17](start_span)[span_17](end_span)
-  const openModal = useCallback(
-    (modal: Exclude<AuthModalType, null>) => {
-      onModalChange(modal);
-      setActiveModal(modal);
-    },
-    [onModalChange]
-  );
-
-  const logoFilter = useMemo(() => {
-    return isDark ? 'brightness(0) invert(1)' : 'brightness(0)';
-  }, [isDark]);
-
-  return (
-    <View style={[styles.container, { backgroundColor: colors['colors_bg_secondary'] }]}>
-      {/* Bouton retour vers la page principale[span_18](start_span)[span_18](end_span)[span_19](start_span)[span_19](end_span) */}
-      {onBack && (
-        <Pressable onPress={onBack} style={styles.backButton} hitSlop={12}>
-          <Text style={[styles.backButtonText, { color: colors['colors_text_secondary'] }]}>
-            ← Retour
+    return (
+      <View style={styles.formSection}>
+        <View style={styles.titleFrame}>
+          <Text style={[styles.title, themed.titleThemeStyle]}>
+            Commencez votre carrière maintenant
           </Text>
-        </Pressable>
-      )}
+        </View>
 
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.sectionLogin}>
-          {/* Frame 2 : Formulaire + Logo[span_20](start_span)[span_20](end_span)[span_21](start_span)[span_21](end_span) */}
-          <View style={styles.frame2}>
-            {/* Section Formulaire[span_22](start_span)[span_22](end_span)[span_23](start_span)[span_23](end_span) */}
-            <View style={styles.formSection}>
-              <View style={styles.titleFrame}>
-                <Text style={[styles.title, { color: colors['colors_text_primary'] }]}>
-                  Commencez votre carrière maintenant
-                </Text>
-              </View>
+        <View style={styles.actionsContainer}>
+          <Button
+            label="Continuer avec Apple"
+            variant="outline"
+            shape="pill"
+            size="md"
+            leftIcon="apple"
+            style={styles.buttonItem}
+            onPress={() => {}}
+          />
 
-              {/* Conteneur des boutons[span_24](start_span)[span_24](end_span)[span_25](start_span)[span_25](end_span) */}
-              <View style={styles.actionsContainer}>
-                <Button
-                  label="Continuer avec Apple"
-                  variant="outline"
-                  shape="pill"
-                  size="md"
-                  leftIcon="apple"
-                  style={styles.buttonItem}
-                  onPress={() => {}}
-                />
+          <Button
+            label="Continuer avec Google"
+            variant="outline"
+            shape="pill"
+            size="md"
+            leftIcon="google"
+            style={styles.buttonItem}
+            onPress={() => {}}
+          />
 
-                <Button
-                  label="Continuer avec Google"
-                  variant="outline"
-                  shape="pill"
-                  size="md"
-                  leftIcon="google"
-                  style={styles.buttonItem}
-                  onPress={() => {}}
-                />
+          <HDivider label="ou" style={styles.divider} />
 
-                <HDivider label="ou" style={styles.divider} />
+          <Button
+            label={
+              isSignUpMode
+                ? 'Créer un compte avec e-mail'
+                : 'Se connecter avec e-mail'
+            }
+            variant="primary"
+            shape="pill"
+            size="md"
+            leftIcon="email"
+            style={styles.buttonItem}
+            onPress={handleEmailActionPress}
+          />
 
-                {initialModal === 'signup' ? (
-                  <Button
-                    label="Créer un compte avec e-mail"
-                    variant="primary"
-                    shape="pill"
-                    size="md"
-                    leftIcon="email"
-                    style={styles.buttonItem}
-                    onPress={() => openModal('signup')}
-                  />
-                ) : (
-                  <Button
-                    label="Se connecter avec e-mail"
-                    variant="primary"
-                    shape="pill"
-                    size="md"
-                    leftIcon="email"
-                    style={styles.buttonItem}
-                    onPress={() => openModal('login')}
-                  />
-                )}
-
-                <View style={styles.conditionContainer}>
-                  <Text style={[styles.legalNotice, { color: colors['colors_text_secondary'] }]}>
-                    En continuant, vous acceptez nos{' '}
-                    <Text style={[styles.legalBold, { color: colors['colors_text_primary'] }]}>
-                      Conditions d’utilisation
-                    </Text>
-                    , notre{' '}
-                    <Text style={[styles.legalBold, { color: colors['colors_text_primary'] }]}>
-                      Politique de confidentialité
-                    </Text>{' '}
-                    et notre{' '}
-                    <Text style={[styles.legalBold, { color: colors['colors_text_primary'] }]}>
-                      Utilisation des cookies
-                    </Text>
-                    .
-                  </Text>
-                </View>
-              </View>
-            </View>
-
-            {/* Frame 3 : Logo[span_26](start_span)[span_26](end_span)[span_27](start_span)[span_27](end_span) */}
-            <View style={styles.logoFrame}>
-              <Image
-                src={Logo}
-                width={369}
-                height={369}
-                alt="NewTrading Logo"
-                style={{ ...styles.logoImage, filter: logoFilter }}
-                priority
-              />
-            </View>
-          </View>
-
-          {/* Lien Connexion / Inscription[span_28](start_span)[span_28](end_span)[span_29](start_span)[span_29](end_span) */}
-          <View style={styles.textLogin}>
-            {initialModal === 'signup' ? (
-              <Text style={[styles.loginText, { color: colors['colors_text_secondary'] }]}>
-                Vous avez déjà un compte ?
+          <View style={styles.conditionContainer}>
+            <Text style={[styles.legalNotice, themed.legalNoticeThemeStyle]}>
+              En continuant, vous acceptez nos{' '}
+              <Text style={[styles.legalBold, themed.legalBoldThemeStyle]}>
+                Conditions d’utilisation
               </Text>
-            ) : (
-              <Text style={[styles.loginText, { color: colors['colors_text_secondary'] }]}>
-                Vous n'avez pas encore de compte ?
+              , notre{' '}
+              <Text style={[styles.legalBold, themed.legalBoldThemeStyle]}>
+                Politique de confidentialité
+              </Text>{' '}
+              et notre{' '}
+              <Text style={[styles.legalBold, themed.legalBoldThemeStyle]}>
+                Utilisation des cookies
               </Text>
-            )}
-            {initialModal === 'signup' ? (
-              <Pressable onPress={() => changeAuthMode('login')}>
-                <Text
-                  style={[
-                    styles.loginLink,
-                    { color: colors['colors_badge_primary-action-bg'] },
-                  ]}
-                >
-                  Se connecter
-                </Text>
-              </Pressable>
-            ) : (
-              <Pressable onPress={() => changeAuthMode('signup')}>
-                <Text
-                  style={[
-                    styles.loginLink,
-                    { color: colors['colors_badge_primary-action-bg'] },
-                  ]}
-                >
-                  S&apos;inscrire
-                </Text>
-              </Pressable>
-            )}
+              .
+            </Text>
           </View>
         </View>
-      </ScrollView>
+      </View>
+    );
+  }
+);
+AuthActionsBlock.displayName = 'AuthActionsBlock';
 
-      <SignUpModal
-        visible={activeModal === 'signup'}
-        onClose={closeModal}
-        onSuccess={onAuthSuccess}
-        onNavigateToLogin={() => openModal('login')}
-      />
-      <LoginModal
-        visible={activeModal === 'login'}
-        onClose={closeModal}
-        onSuccess={onAuthSuccess}
-        onNavigateToSignUp={() => openModal('signup')}
-      />
-    </View>
+interface AuthSwitchPromptProps {
+  isSignUpMode: boolean;
+  themed: ResolvedAuthSelectionTheme;
+  onChangeMode: (modal: Exclude<AuthModalType, null>) => void;
+}
+
+/** Pied de sélection permettant de basculer entre connexion et inscription. */
+const AuthSwitchPrompt: React.FC<AuthSwitchPromptProps> = React.memo(
+  ({ isSignUpMode, themed, onChangeMode }) => {
+    const handleSwitchPress = useCallback(() => {
+      onChangeMode(isSignUpMode ? 'login' : 'signup');
+    }, [isSignUpMode, onChangeMode]);
+
+    return (
+      <View style={styles.textLogin}>
+        <Text style={[styles.loginText, themed.loginTextThemeStyle]}>
+          {isSignUpMode
+            ? 'Vous avez déjà un compte ?'
+            : 'Vous n&apos;avez pas encore de compte ?'}
+        </Text>
+        <Pressable onPress={handleSwitchPress} accessibilityRole="button">
+          <Text style={[styles.loginLink, themed.loginLinkThemeStyle]}>
+            {isSignUpMode ? 'Se connecter' : 'S&apos;inscrire'}
+          </Text>
+        </Pressable>
+      </View>
+    );
+  }
+);
+AuthSwitchPrompt.displayName = 'AuthSwitchPrompt';
+
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
+
+/**
+ * Écran de choix du mode d'authentification (`Connexion` / `Inscription`)
+ * ouvrant les modales dédiées sur interaction utilisateur.
+ */
+export const AuthSelectionScreen: React.FC<AuthSelectionScreenProps> =
+  React.memo(
+    ({
+      initialModal = null,
+      onModalChange,
+      onAuthSuccess,
+      onBack,
+    }) => {
+      const { theme } = useAppTheme();
+      const { colors, isDark } = theme;
+
+      // Toujours fermée au chargement initial : s'ouvre uniquement au clic sur le bouton e-mail
+      const [activeModal, setActiveModal] = useState<AuthModalType>(null);
+
+      const closeModal = useCallback(() => {
+        setActiveModal(null);
+      }, []);
+
+      // Change le mode (connexion / inscription) sans ouvrir la modale
+      const changeAuthMode = useCallback(
+        (modal: Exclude<AuthModalType, null>) => {
+          setActiveModal(null);
+          onModalChange(modal);
+        },
+        [onModalChange]
+      );
+
+      // Ouvre explicitement la modale au clic sur le bouton e-mail
+      const openModal = useCallback(
+        (modal: Exclude<AuthModalType, null>) => {
+          onModalChange(modal);
+          setActiveModal(modal);
+        },
+        [onModalChange]
+      );
+
+      const openLoginModal = useCallback(() => {
+        openModal('login');
+      }, [openModal]);
+
+      const openSignUpModal = useCallback(() => {
+        openModal('signup');
+      }, [openModal]);
+
+      const themed = useMemo(
+        () => resolveAuthSelectionTheme({ colors, isDark }),
+        [colors, isDark]
+      );
+
+      const isSignUpMode = initialModal === 'signup';
+
+      return (
+        <View style={[styles.container, themed.containerThemeStyle]}>
+          {onBack ? (
+            <Pressable
+              onPress={onBack}
+              style={styles.backButton}
+              hitSlop={12}
+              accessibilityRole="button"
+            >
+              <Text
+                style={[styles.backButtonText, themed.backButtonTextThemeStyle]}
+              >
+                ← Retour
+              </Text>
+            </Pressable>
+          ) : null}
+
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={styles.sectionLogin}>
+              <View style={styles.frame2}>
+                <AuthActionsBlock
+                  isSignUpMode={isSignUpMode}
+                  themed={themed}
+                  onOpenModal={openModal}
+                />
+
+                <View style={styles.logoFrame}>
+                  <Image
+                    src={Logo}
+                    width={369}
+                    height={369}
+                    alt="NewTrading Logo"
+                    style={themed.logoImageCssStyle}
+                    priority
+                  />
+                </View>
+              </View>
+
+              <AuthSwitchPrompt
+                isSignUpMode={isSignUpMode}
+                themed={themed}
+                onChangeMode={changeAuthMode}
+              />
+            </View>
+          </ScrollView>
+
+          <SignUpModal
+            visible={activeModal === 'signup'}
+            onClose={closeModal}
+            onSuccess={onAuthSuccess}
+            onNavigateToLogin={openLoginModal}
+          />
+          <LoginModal
+            visible={activeModal === 'login'}
+            onClose={closeModal}
+            onSuccess={onAuthSuccess}
+            onNavigateToSignUp={openSignUpModal}
+          />
+        </View>
+      );
+    }
   );
-};
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    minHeight: '100vh',
-    width: '100%',
-    position: 'relative',
-  },
-  backButton: {
-    position: 'absolute',
-    top: 24,
-    left: 32,
-    zIndex: 10,
-    padding: 8,
-  },
-  backButtonText: {
-    fontWeight: '600',
-  },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 32,
-    paddingVertical: 16,
-  },
-  sectionLogin: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 20,
-    width: '100%',
-    maxWidth: 1184,
-  },
-  frame2: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-    width: 967,
-    maxWidth: '100%',
-    minHeight: 369,
-  },
-  formSection: {
-    width: 598,
-    maxWidth: '100%',
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-    gap: 16,
-  },
-  titleFrame: {
-    width: 598,
-    maxWidth: '100%',
-    height: 80,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: 24,
-  },
-  title: {
-    fontSize: 32,
-    lineHeight: 36,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  actionsContainer: {
-    width: 384,
-    maxWidth: '100%',
-    alignItems: 'center',
-    gap: 16,
-  },
-  buttonItem: {
-    width: 384,
-    height: 48,
-  },
-  divider: {
-    width: 384,
-    marginVertical: 0,
-  },
-  conditionContainer: {
-    width: 384,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    alignItems: 'center',
-  },
-  legalNotice: {
-    fontSize: 10,
-    lineHeight: 14,
-    textAlign: 'center',
-  },
-  legalBold: {
-    fontWeight: '600',
-  },
-  logoFrame: {
-    width: 369,
-    height: 369,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  logoImage: {
-    width: 369,
-    height: 369,
-    objectFit: 'contain',
-  },
-  textLogin: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    height: 52,
-  },
-  loginText: {
-    fontSize: 16,
-    lineHeight: 20,
-    fontWeight: '400',
-  },
-  loginLink: {
-    fontSize: 16,
-    lineHeight: 19,
-    fontWeight: '600',
-  },
-});
+AuthSelectionScreen.displayName = 'AuthSelectionScreen';
 
 export default AuthSelectionScreen;

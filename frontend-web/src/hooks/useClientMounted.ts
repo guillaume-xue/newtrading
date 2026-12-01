@@ -1,21 +1,21 @@
 // src/hooks/useClientMounted.ts
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useSyncExternalStore } from 'react';
+
+const emptySubscribe = () => () => {};
 
 /**
  * Indique si le composant est monté côté client après l'hydratation SSR.
- * Utilisé pour différer le montage des portails/animations natifs (`Modal`)
- * qui injectent des nœuds DOM différents entre le serveur et le client.
+ * S'appuie sur `useSyncExternalStore` afin d'éviter un appel synchrone à
+ * `setState` dans un effet et de garantir la cohérence SSR (`false`) / client (`true`).
  */
 export function useClientMounted(): boolean {
-  const [isMounted, setIsMounted] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
-
-  return isMounted;
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 }
 
 export default useClientMounted;

@@ -2,88 +2,153 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 
 import { PasswordRuleStatus } from './passwordRules';
 import { useAppTheme } from '@/theme/ThemeContext';
+import { PrimitivesTokens, ThemeColors } from '@/theme';
+import {
+  PasswordStrengthMeta,
+  passwordStrengthChecklistStyles as styles,
+  resolvePasswordRuleItemStyle,
+  resolvePasswordStrengthMeta,
+  toFillWidthDimension,
+} from './password-strength-checklist.styles';
+
+export type {
+  PasswordStrengthTier,
+  PasswordStrengthMeta,
+} from './password-strength-checklist.styles';
+
+/* ============================================================================
+ * Types publics
+ * ========================================================================== */
 
 export interface PasswordStrengthChecklistProps {
+  /** Valeur courante du mot de passe (contrôle l'affichage de la jauge). */
   password: string;
+  /** Liste des règles évaluées à afficher sous forme de checklist. */
   rules: PasswordRuleStatus[];
 }
 
-export const PasswordStrengthChecklist: React.FC<PasswordStrengthChecklistProps> = React.memo(
-  ({ password, rules }) => {
+/* ============================================================================
+ * Sous-composants internes
+ * ========================================================================== */
+
+interface PasswordStrengthMeterProps {
+  trackBackgroundColor: string;
+  meta: PasswordStrengthMeta;
+}
+
+/** Barre de progression et libellé de robustesse du mot de passe. */
+const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = React.memo(
+  ({ trackBackgroundColor, meta }) => {
+    const fillStyle = useMemo(
+      () => ({
+        width: toFillWidthDimension(meta.fillPercent),
+        backgroundColor: meta.color,
+      }),
+      [meta.fillPercent, meta.color]
+    );
+
+    return (
+      <View style={styles.strengthContainer}>
+        <View
+          accessibilityRole="progressbar"
+          accessibilityValue={{
+            min: 0,
+            max: 100,
+            now: Math.round(meta.fillPercent),
+          }}
+          style={[
+            styles.strengthBarBackground,
+            { backgroundColor: trackBackgroundColor },
+          ]}
+        >
+          <View style={[styles.strengthBarFill, fillStyle]} />
+        </View>
+        <Text style={[styles.strengthLabel, { color: meta.color }]}>
+          {meta.label}
+        </Text>
+      </View>
+    );
+  }
+);
+PasswordStrengthMeter.displayName = 'PasswordStrengthMeter';
+
+interface PasswordRuleRowProps {
+  rule: PasswordRuleStatus;
+  colors: ThemeColors;
+  primitives: PrimitivesTokens;
+}
+
+/** Ligne individuelle d'une règle de sécurité (`✓` si valide, `•` sinon). */
+const PasswordRuleRow: React.FC<PasswordRuleRowProps> = React.memo(
+  ({ rule, colors, primitives }) => {
+    const ruleStyle = useMemo(
+      () => resolvePasswordRuleItemStyle(rule.valid, colors, primitives),
+      [rule.valid, colors, primitives]
+    );
+
+    return (
+      <View
+        style={styles.ruleItem}
+        accessibilityState={{ checked: rule.valid }}
+      >
+        <Text style={[styles.ruleIcon, ruleStyle.iconStyle]}>
+          {rule.valid ? '✓' : '•'}
+        </Text>
+        <Text style={[styles.ruleText, ruleStyle.textStyle]}>
+          {rule.label}
+        </Text>
+      </View>
+    );
+  }
+);
+PasswordRuleRow.displayName = 'PasswordRuleRow';
+
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
+
+/**
+ * Affiche la jauge de robustesse du mot de passe et la liste des critères
+ * requis lors de la création ou modification d'un compte.
+ */
+export const PasswordStrengthChecklist: React.FC<PasswordStrengthChecklistProps> =
+  React.memo(({ password, rules }) => {
     const { theme } = useAppTheme();
     const { colors, primitives } = theme;
 
     const passedCount = useMemo(
-      () => rules.filter((rule) => rule.valid).length,
+      () => rules.reduce((acc, rule) => (rule.valid ? acc + 1 : acc), 0),
       [rules]
     );
 
-    const strengthMeta = useMemo(() => {
-      if (passedCount <= 2) return { color: primitives.color_red_500, label: 'Faible' };
-      if (passedCount < rules.length) {
-        return { color: primitives.color_orange_500, label: 'Moyen' };
-      }
-      return { color: primitives.color_green_500, label: 'Robuste' };
-    }, [passedCount, rules.length, primitives]);
+    const strengthMeta = useMemo(
+      () => resolvePasswordStrengthMeta(passedCount, rules.length, primitives),
+      [passedCount, rules.length, primitives]
+    );
+
+    const hasPasswordInput = (password?.length ?? 0) > 0;
 
     return (
       <View>
-        {password.length > 0 && (
-          <View style={styles.strengthContainer}>
-            <View
-              style={[
-                styles.strengthBarBackground,
-                { backgroundColor: colors['colors_bg_primary'] },
-              ]}
-            >
-              <View
-                style={[
-                  styles.strengthBarFill,
-                  {
-                    width: `${(passedCount / rules.length) * 100}%`,
-                    backgroundColor: strengthMeta.color,
-                  },
-                ]}
-              />
-            </View>
-            <Text style={[styles.strengthLabel, { color: strengthMeta.color }]}>
-              {strengthMeta.label}
-            </Text>
-          </View>
-        )}
+        {hasPasswordInput ? (
+          <PasswordStrengthMeter
+            trackBackgroundColor={colors['colors_bg_primary']}
+            meta={strengthMeta}
+          />
+        ) : null}
 
         <View style={styles.rulesList}>
           {rules.map((rule) => (
-            <View key={rule.id} style={styles.ruleItem}>
-              <Text
-                style={[
-                  styles.ruleIcon,
-                  {
-                    color: rule.valid
-                      ? primitives.color_green_500
-                      : colors['colors_text_secondary'],
-                  },
-                ]}
-              >
-                {rule.valid ? '✓' : '•'}
-              </Text>
-              <Text
-                style={[
-                  styles.ruleText,
-                  {
-                    color: rule.valid
-                      ? colors['colors_text_primary']
-                      : colors['colors_text_secondary'],
-                  },
-                ]}
-              >
-                {rule.label}
-              </Text>
-            </View>
+            <PasswordRuleRow
+              key={rule.id}
+              rule={rule}
+              colors={colors}
+              primitives={primitives}
+            />
           ))}
         </View>
       </View>
@@ -91,50 +156,5 @@ export const PasswordStrengthChecklist: React.FC<PasswordStrengthChecklistProps>
   }
 );
 PasswordStrengthChecklist.displayName = 'PasswordStrengthChecklist';
-
-const styles = StyleSheet.create({
-  strengthContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 2,
-    marginBottom: 6,
-  },
-  strengthBarBackground: {
-    flex: 1,
-    height: 4,
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
-  strengthBarFill: {
-    height: '100%',
-    borderRadius: 2,
-  },
-  strengthLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    minWidth: 48,
-    textAlign: 'right',
-  },
-  rulesList: {
-    paddingHorizontal: 4,
-    marginVertical: 4,
-    gap: 4,
-  },
-  ruleItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  ruleIcon: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    width: 14,
-  },
-  ruleText: {
-    fontSize: 12,
-    lineHeight: 16,
-  },
-});
 
 export default PasswordStrengthChecklist;

@@ -3,7 +3,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { AppHeader } from '@/components/layout/AppHeader';
-import { TopMarketTickerBar } from '@/components/layout/TopMarketTickerBar';
+import { TopMarketTickerBar } from '@/components/market/components/TopMarketTickerBar';
 import { AppFooter } from '@/components/layout/AppFooter';
 import { UserScreen } from '@/screens/UserScreen';
 

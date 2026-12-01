@@ -4,10 +4,10 @@ import React, { memo, useMemo } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
 import Image from 'next/image';
 
-import walletIcon from '@/assets/icons/money-bill-transfer 1.svg';
+import walletIcon from '@/assets/icons/money-bill-transfer-1.svg';
 import alarmClockIcon from '@/assets/icons/alarm-clock.svg';
 
-import { AlertPanel } from '@/components/features/market/components/AlertPanel';
+import { AlertPanel } from '@/components/market/components/AlertPanel';
 import { OrderFormPanel } from '@/components/portfolio/components/OrderFormPanel';
 import { RightWorkspaceTab } from '@/hooks/useTradeWorkspace';
 import { useAppTheme } from '@/theme/ThemeContext';

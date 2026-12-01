@@ -1,165 +1,166 @@
+// src/components/ui/SearchBar.tsx
 'use client';
 
-import React, { useState, useRef, useMemo } from 'react';
+import React, {
+  ComponentRef,
+  useState,
+  useRef,
+  useMemo,
+  useCallback,
+} from 'react';
 import {
   TextInput,
   Pressable,
-  StyleSheet,
   TextInputProps,
+  StyleProp,
   ViewStyle,
-  Platform,
 } from 'react-native';
 import Image from 'next/image';
 
-import Search from '@/assets/icons/search.svg';
+import SearchIcon from '@/assets/icons/search.svg';
 import CrossIcon from '@/assets/icons/cross.svg';
 import { useAppTheme } from '@/theme/ThemeContext';
+import {
+  SearchBarSize,
+  resolveSearchBarThemeStyle,
+  searchBarStyles as styles,
+} from './search-bar.styles';
 
-export type SearchBarSize = 'sm' | 'md';
+export type { SearchBarSize } from './search-bar.styles';
+
+/* ============================================================================
+ * Types publics & internes
+ * ========================================================================== */
 
 export interface SearchBarProps extends Omit<TextInputProps, 'style'> {
+  /** Taille compacte (`sm`) ou standard (`md`). */
   size?: SearchBarSize;
-  style?: ViewStyle;
+  /** Styles additionnels appliqués au conteneur de la barre de recherche. */
+  style?: StyleProp<ViewStyle>;
+  /** Affiche ou masque le bouton d'effacement lorsqu'une valeur est saisie. */
   showClearIcon?: boolean;
+  /** Callback déclenché après l'effacement de la saisie. */
   onClear?: () => void;
 }
 
-export const SearchBar: React.FC<SearchBarProps> = ({
-  value,
-  onChangeText,
-  size = 'md',
-  placeholder = 'Rechercher...',
-  showClearIcon = true,
-  onClear,
-  style,
-  onFocus,
-  onBlur,
-  ...props
-}) => {
-  const [isFocused, setIsFocused] = useState(false);
-  const inputRef = useRef<React.ElementRef<typeof TextInput>>(null);
+type TextInputInstance = ComponentRef<typeof TextInput>;
+type TextInputFocusParam = Parameters<NonNullable<TextInputProps['onFocus']>>[0];
+type TextInputBlurParam = Parameters<NonNullable<TextInputProps['onBlur']>>[0];
 
-  const { theme } = useAppTheme();
-  const { colors, primitives, isDark } = theme;
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
 
-  const borderColor = useMemo(() => {
-    if (isFocused) return colors['colors_input_select-border'];
-    return colors['colors_select_border'];
-  }, [isFocused, colors]);
+/**
+ * Barre de recherche pillule adaptative au thème clair/sombre, avec icône de
+ * recherche, bouton d'effacement rapide et deux formats (`sm` et `md`).
+ */
+export const SearchBar: React.FC<SearchBarProps> = React.memo(
+  ({
+    value,
+    onChangeText,
+    size = 'md',
+    placeholder = 'Rechercher...',
+    showClearIcon = true,
+    onClear,
+    style,
+    onFocus,
+    onBlur,
+    ...props
+  }) => {
+    const [isFocused, setIsFocused] = useState(false);
+    const inputRef = useRef<TextInputInstance>(null);
 
-  const iconFilter = isDark ? 'brightness(0) invert(1)' : 'brightness(0)';
-  const shouldDisplayClear = showClearIcon && Boolean(value && value.length > 0);
+    const { theme } = useAppTheme();
+    const { colors, primitives, isDark } = theme;
 
-  return (
-    <Pressable
-      onPress={() => inputRef.current?.focus()}
-      style={[
-        styles.container,
-        styles[size],
-        {
-          backgroundColor: colors['colors_bg_secondary'],
-          borderColor,
-          borderRadius: primitives['spacing & layout_border radius_radius-full'] ?? 9999,
-          borderWidth: primitives['border width_border-thin'] ?? 1,
-        },
-        style,
-      ]}
-    >
-      <Image
-        src={Search}
-        width={size === 'md' ? 16 : 12}
-        height={size === 'md' ? 16 : 12}
-        alt=""
-        style={{
-          marginRight: size === 'md' ? 8 : 4,
-          filter: iconFilter,
-          opacity: 0.7,
-        }}
-      />
+    const shouldDisplayClear =
+      showClearIcon && Boolean(value && value.length > 0);
+    const searchIconSize = size === 'md' ? 16 : 12;
 
-      <TextInput
-        ref={inputRef}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={colors['colors_input_secondary-text']}
-        style={[
-          styles.input,
-          styles[`input_${size}`],
-          { color: colors['colors_input_primary-text'] },
-        ]}
-        onFocus={(e) => {
-          setIsFocused(true);
-          onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setIsFocused(false);
-          onBlur?.(e);
-        }}
-        {...props}
-      />
+    const themed = useMemo(
+      () =>
+        resolveSearchBarThemeStyle(size, isFocused, isDark, colors, primitives),
+      [size, isFocused, isDark, colors, primitives]
+    );
 
-      {shouldDisplayClear && (
-        <Pressable
-          onPress={() => {
-            onChangeText?.('');
-            onClear?.();
-          }}
-          hitSlop={8}
-          style={styles.clearButton}
-        >
-          <Image
-            src={CrossIcon}
-            width={12}
-            height={12}
-            alt="Effacer"
-            style={{ filter: iconFilter, opacity: 0.6 }}
-          />
-        </Pressable>
-      )}
-    </Pressable>
-  );
-};
+    const handleContainerPress = useCallback(() => {
+      inputRef.current?.focus();
+    }, []);
 
-const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    width: '100%',
-    overflow: 'hidden',
-  },
-  md: {
-    height: 34,
-    paddingHorizontal: 10,
-  },
-  sm: {
-    height: 26,
-    paddingHorizontal: 8,
-  },
-  input: {
-    flex: 1,
-    height: '100%',
-    padding: 0,
-    margin: 0,
-    ...Platform.select({
-      web: {
-        outlineWidth: 0,
+    const handleFocus = useCallback(
+      (e: TextInputFocusParam) => {
+        setIsFocused(true);
+        onFocus?.(e);
       },
-    }),
-  },
-  input_md: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '500',
-  },
-  input_sm: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '500',
-  },
-  clearButton: {
-    padding: 4,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-});
+      [onFocus]
+    );
+
+    const handleBlur = useCallback(
+      (e: TextInputBlurParam) => {
+        setIsFocused(false);
+        onBlur?.(e);
+      },
+      [onBlur]
+    );
+
+    const handleClearPress = useCallback(() => {
+      onChangeText?.('');
+      onClear?.();
+      inputRef.current?.focus();
+    }, [onChangeText, onClear]);
+
+    return (
+      <Pressable
+        onPress={handleContainerPress}
+        accessibilityRole="search"
+        style={[styles.container, styles[size], themed.containerStyle, style]}
+      >
+        <Image
+          src={SearchIcon}
+          width={searchIconSize}
+          height={searchIconSize}
+          alt=""
+          style={themed.searchIconStyle}
+        />
+
+        <TextInput
+          ref={inputRef}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={themed.placeholderTextColor}
+          style={[
+            styles.input,
+            styles[`input_${size}`],
+            { color: themed.inputTextColor },
+          ]}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
+          {...props}
+        />
+
+        {shouldDisplayClear ? (
+          <Pressable
+            onPress={handleClearPress}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Effacer la recherche"
+            style={styles.clearButton}
+          >
+            <Image
+              src={CrossIcon}
+              width={12}
+              height={12}
+              alt=""
+              style={themed.clearIconStyle}
+            />
+          </Pressable>
+        ) : null}
+      </Pressable>
+    );
+  }
+);
+SearchBar.displayName = 'SearchBar';
+
+export default SearchBar;

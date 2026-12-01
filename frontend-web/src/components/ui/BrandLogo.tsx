@@ -29,7 +29,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = React.memo(
   }) => {
     const { theme } = useAppTheme();
 
-    // En dark mode, un logo sombre (#0b0f19) doit être inversé pour rester lisible[span_41](start_span)[span_41](end_span)[span_42](start_span)[span_42](end_span).
+    // En dark mode, un logo sombre (#0b0f19) doit être inversé pour rester lisible.
     const imageFilter = useMemo(() => {
       if (!adaptToTheme) return undefined;
       return theme.isDark ? 'brightness(0) invert(1)' : 'brightness(0)';

@@ -1,16 +1,17 @@
+// src/screens/ScreenerScreen.tsx
 'use client';
 
 import React, { useState, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 
 import { AppHeader } from '@/components/layout/AppHeader';
 import { AppFooter } from '@/components/layout/AppFooter';
-import { TopMarketTickerBar } from '@/components/layout/TopMarketTickerBar';
+import { TopMarketTickerBar } from '@/components/market/components/TopMarketTickerBar';
 import {
   ScreenerTable,
   SortField,
   SortOrder,
-} from '@/components/features/market/components/tables/ScreenerTable';
+} from '@/components/market/components/tables/ScreenerTable';
 import { useAppTheme } from '@/theme/ThemeContext';
 import { useScreenerData } from '@/hooks/useScreenerData';
 import {
@@ -20,12 +21,44 @@ import {
   sortScreenerItems,
 } from '@/screens/screener/screenerHelpers';
 import { ScreenerToolbar } from '@/screens/screener/ScreenerToolbar';
+import {
+  ResolvedScreenerScreenTheme,
+  resolveScreenerScreenTheme,
+  screenerScreenStyles as styles,
+} from './screener-screen.styles';
+
+/* ============================================================================
+ * Sous-composants internes
+ * ========================================================================== */
+
+interface ScreenerHeaderSectionProps {
+  title: string;
+  themed: ResolvedScreenerScreenTheme;
+}
+
+/** Bandeau supérieur affichant le libellé de la catégorie sélectionnée. */
+const ScreenerHeaderSection: React.FC<ScreenerHeaderSectionProps> =
+  React.memo(({ title, themed }) => (
+    <View style={[styles.headerBlock, themed.headerBlockThemeStyle]}>
+      <Text
+        style={[styles.pageTitle, themed.pageTitleThemeStyle]}
+        numberOfLines={1}
+      >
+        {title}
+      </Text>
+    </View>
+  ));
+ScreenerHeaderSection.displayName = 'ScreenerHeaderSection';
+
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
 
 /**
  * Écran principal du Screener (Module 4 - NewTrading).
  * Orchestre la barre de marché, le header, les filtres/recherche et le tableau triable.
  */
-export const ScreenerScreen: React.FC = () => {
+export const ScreenerScreen: React.FC = React.memo(() => {
   const { theme } = useAppTheme();
   const { colors, primitives } = theme;
 
@@ -36,20 +69,11 @@ export const ScreenerScreen: React.FC = () => {
     refresh,
   } = useScreenerData();
 
-  const [selectedCategory, setSelectedCategory] = useState<AssetCategory>('TOUT');
+  const [selectedCategory, setSelectedCategory] =
+    useState<AssetCategory>('TOUT');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortField, setSortField] = useState<SortField>('currentPrice');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
-
-  const textPrimary = colors['colors_text_primary'];
-  const bgPrimary = colors['colors_bg_primary'];
-  const bgCard = colors['colors_bg_secondary'];
-  const borderCard = colors['colors_divider_text'];
-
-  const cardPadding = primitives['spacing & layout_padding & margin_space-16'] ?? 64;
-  const cardRadius = primitives['spacing & layout_border radius_radius-md'] ?? 8;
-  const titleFontSize = primitives['typography_font size_font-size-64'] ?? 64;
-  const titleLineHeight = primitives['typography_line height_line-height-64'] ?? 64;
 
   const handleSort = useCallback(
     (field: SortField) => {
@@ -64,54 +88,31 @@ export const ScreenerScreen: React.FC = () => {
   );
 
   const visibleItems = useMemo(() => {
-    const filtered = filterScreenerItems(screenerData, selectedCategory, searchQuery);
+    const filtered = filterScreenerItems(
+      screenerData,
+      selectedCategory,
+      searchQuery
+    );
     return sortScreenerItems(filtered, sortField, sortOrder);
   }, [screenerData, selectedCategory, searchQuery, sortField, sortOrder]);
 
+  const themed = useMemo(
+    () => resolveScreenerScreenTheme(colors, primitives),
+    [colors, primitives]
+  );
+
   return (
-    <View style={[styles.screen, { backgroundColor: bgPrimary }]}>
+    <View style={[styles.screen, themed.screenThemeStyle]}>
       <TopMarketTickerBar />
       <AppHeader />
 
       <View style={styles.content}>
-        {/* En-tête de section */}
-        <View
-          style={[
-            styles.headerBlock,
-            {
-              backgroundColor: bgCard,
-              borderColor: borderCard,
-              padding: cardPadding,
-              borderRadius: cardRadius,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.pageTitle,
-              {
-                color: textPrimary,
-                fontSize: titleFontSize,
-                lineHeight: titleLineHeight,
-              },
-            ]}
-          >
-            {CATEGORY_LABELS[selectedCategory]}
-          </Text>
-        </View>
+        <ScreenerHeaderSection
+          title={CATEGORY_LABELS[selectedCategory]}
+          themed={themed}
+        />
 
-        {/* Conteneur filtres + tableau */}
-        <View
-          style={[
-            styles.contentBlock,
-            {
-              backgroundColor: bgCard,
-              borderColor: borderCard,
-              padding: cardPadding,
-              borderRadius: cardRadius,
-            },
-          ]}
-        >
+        <View style={[styles.contentBlock, themed.contentBlockThemeStyle]}>
           <ScreenerToolbar
             selectedCategory={selectedCategory}
             onSelectCategory={setSelectedCategory}
@@ -135,36 +136,7 @@ export const ScreenerScreen: React.FC = () => {
       <AppFooter />
     </View>
   );
-};
-
-const styles = StyleSheet.create({
-  screen: {
-    width: '100%',
-    minHeight: '100vh' as any,
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'space-between',
-  },
-  content: {
-    width: '100%',
-    paddingVertical: 4,
-    flex: 1,
-    gap: 4,
-  },
-  headerBlock: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  pageTitle: {
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  contentBlock: {
-    flexDirection: 'column',
-    flex: 1,
-    gap: 32,
-  },
 });
+ScreenerScreen.displayName = 'ScreenerScreen';
 
 export default ScreenerScreen;
