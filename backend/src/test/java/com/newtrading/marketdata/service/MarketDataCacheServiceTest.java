@@ -16,12 +16,20 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+/**
+ * Tests unitaires de {@link MarketDataCacheService} couvrant la stratégie de lecture/persistance
+ * des bougies journalières (DB Hit, Full Miss et DB Obsolète)[span_2](start_span)[span_2](end_span)[span_3](start_span)[span_3](end_span).
+ */
 @ExtendWith(MockitoExtension.class)
 class MarketDataCacheServiceTest {
 
@@ -37,10 +45,11 @@ class MarketDataCacheServiceTest {
     @Test
     @DisplayName("Scénario DB Hit : retourne les données de PostgreSQL sans appeler l'API externe")
     void getDailyHistory_whenDatabaseHasFreshData_returnsDatabaseData() {
+        // Prépare une bougie récente considérée comme à jour par rapport à la dernière clôture attendue[span_4](start_span)[span_4](end_span)[span_5](start_span)[span_5](end_span)
         MarketCandle candle = MarketCandle.builder()
                 .assetCode("AAPL")
                 .timeframe("1D")
-                .openTime(Instant.now().minus(2, ChronoUnit.HOURS)) // Donnée fraîche (< 24h)
+                .openTime(Instant.now().minus(2, ChronoUnit.HOURS))
                 .openPrice(new BigDecimal("180.00"))
                 .highPrice(new BigDecimal("185.00"))
                 .lowPrice(new BigDecimal("179.00"))
@@ -48,6 +57,9 @@ class MarketDataCacheServiceTest {
                 .volume(new BigDecimal("1000000"))
                 .build();
 
+        // Stubbe la vérification de fraîcheur (dernière bougie) et la lecture complète triée en base[span_6](start_span)[span_6](end_span)[span_7](start_span)[span_7](end_span)
+        when(candleRepository.findTopByAssetCodeAndTimeframeOrderByOpenTimeDesc("AAPL", "1D"))
+                .thenReturn(Optional.of(candle));
         when(candleRepository.findByAssetCodeAndTimeframeOrderByOpenTimeAsc("AAPL", "1D"))
                 .thenReturn(List.of(candle));
 
@@ -71,6 +83,9 @@ class MarketDataCacheServiceTest {
                 .volume(new BigDecimal("2000000"))
                 .build();
 
+        // Simule une base vide sur la recherche de la dernière bougie et l'historique existant[span_8](start_span)[span_8](end_span)[span_9](start_span)[span_9](end_span)
+        when(candleRepository.findTopByAssetCodeAndTimeframeOrderByOpenTimeDesc("NVDA", "1D"))
+                .thenReturn(Optional.empty());
         when(candleRepository.findByAssetCodeAndTimeframeOrderByOpenTimeAsc("NVDA", "1D"))
                 .thenReturn(Collections.emptyList());
         when(stockApiClient.fetchDailyHistory("NVDA"))
@@ -85,12 +100,13 @@ class MarketDataCacheServiceTest {
     }
 
     @Test
-    @DisplayName("Scénario DB Obsolète : dernière bougie > 24h -> rafraîchit via l'API externe")
+    @DisplayName("Scénario DB Obsolète : dernière bougie antérieure à la clôture attendue -> rafraîchit via l'API externe")
     void getDailyHistory_whenDatabaseDataIsStale_callsExternalApi() {
+        // Place la dernière bougie 7 jours en arrière pour garantir qu'elle est antérieure à la dernière séance attendue[span_10](start_span)[span_10](end_span)[span_11](start_span)[span_11](end_span)
         MarketCandle staleCandle = MarketCandle.builder()
                 .assetCode("MSFT")
                 .timeframe("1D")
-                .openTime(Instant.now().minus(48, ChronoUnit.HOURS)) // Donnée périmée
+                .openTime(Instant.now().minus(7, ChronoUnit.DAYS))
                 .openPrice(new BigDecimal("400.00"))
                 .highPrice(new BigDecimal("405.00"))
                 .lowPrice(new BigDecimal("399.00"))
@@ -107,8 +123,10 @@ class MarketDataCacheServiceTest {
                 .volume(new BigDecimal("600000"))
                 .build();
 
+        when(candleRepository.findTopByAssetCodeAndTimeframeOrderByOpenTimeDesc("MSFT", "1D"))
+                .thenReturn(Optional.of(staleCandle));
         when(candleRepository.findByAssetCodeAndTimeframeOrderByOpenTimeAsc("MSFT", "1D"))
-                .thenReturn(List.of(staleCandle));
+                .thenReturn(Collections.emptyList());
         when(stockApiClient.fetchDailyHistory("MSFT"))
                 .thenReturn(List.of(freshDto));
 
