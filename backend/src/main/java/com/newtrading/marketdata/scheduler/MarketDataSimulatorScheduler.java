@@ -4,7 +4,6 @@ import com.newtrading.marketdata.dto.QuoteDto;
 import com.newtrading.marketdata.service.PriceBroadcasterService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -18,8 +17,11 @@ import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Component
-@EnableScheduling
-@ConditionalOnProperty(name = "application.marketdata.simulator.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(
+        name = "application.marketdata.simulator.enabled",
+        havingValue = "true",
+        matchIfMissing = false
+)
 public class MarketDataSimulatorScheduler {
 
     private final PriceBroadcasterService priceBroadcasterService;
