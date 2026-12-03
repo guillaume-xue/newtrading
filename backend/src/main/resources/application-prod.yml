@@ -13,6 +13,13 @@ spring:
   flyway:
     enabled: true
 
+application:
+  marketdata:
+    simulator:
+      enabled: false
+    fallback:
+      enabled: false
+
 # En production, on peut restreindre ou couper Swagger UI si besoin
 springdoc:
   swagger-ui:

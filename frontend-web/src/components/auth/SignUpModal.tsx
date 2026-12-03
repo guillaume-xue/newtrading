@@ -1,167 +1,316 @@
 // src/components/auth/SignUpModal.tsx
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { isAxiosError } from 'axios';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { View, Text, Pressable } from 'react-native';
 
 import { AuthModalShell } from './AuthModalShell';
 import { PasswordStrengthChecklist } from './PasswordStrengthChecklist';
-import { evaluatePasswordRules } from './passwordRules';
+import { evaluatePasswordRules, PasswordRuleResult } from './passwordRules';
 import { Button } from '@/components/ui/Button';
 import { InputField } from '@/components/ui/InputField';
 import { httpClient } from '@/lib/api/httpClient';
 import { tokenStorage } from '@/lib/auth/tokenStorage';
 import { useAppTheme } from '@/theme/ThemeContext';
+import {
+  SignUpStep,
+  isValidPasswordMatch,
+  isValidSignUpEmail,
+  resolveRegisterErrorState,
+  resolveSignUpModalThemeStyle,
+  signUpModalStyles as styles,
+} from './sign-up-modal.styles';
 
-type SignUpStep = 'email' | 'pwd';
+export type { SignUpStep } from './sign-up-modal.styles';
 
-interface SignUpModalProps {
+/* ============================================================================
+ * Types publics
+ * ========================================================================== */
+
+export interface SignUpModalProps {
+  /** Contrôle l'affichage de la modale d'inscription. */
   visible: boolean;
+  /** Ferme la modale. */
   onClose: () => void;
+  /** Déclenché après la création réussie du compte. */
   onSuccess: () => void;
+  /** Permet de basculer vers la modale de connexion. */
   onNavigateToLogin?: () => void;
 }
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/* ============================================================================
+ * Sous-composants d'étape
+ * ========================================================================== */
 
-export const SignUpModal: React.FC<SignUpModalProps> = ({
-  visible,
-  onClose,
-  onSuccess,
-  onNavigateToLogin,
-}) => {
-  const { theme } = useAppTheme();
-  const { colors } = theme;
+interface SignUpEmailStepProps {
+  email: string;
+  hasEmailError: boolean;
+  onChangeEmail: (value: string) => void;
+  onSubmit: () => void;
+}
 
-  const [step, setStep] = useState<SignUpStep>('email');
-  const [loading, setLoading] = useState(false);
-  const [apiError, setApiError] = useState<string | null>(null);
-  const [isEmailAlreadyExists, setIsEmailAlreadyExists] = useState(false);
+const SignUpEmailStep: React.FC<SignUpEmailStepProps> = React.memo(
+  ({ email, hasEmailError, onChangeEmail, onSubmit }) => (
+    <InputField
+      placeholder="E-mail"
+      value={email}
+      onChangeText={onChangeEmail}
+      keyboardType="email-address"
+      autoCapitalize="none"
+      autoCorrect={false}
+      returnKeyType="done"
+      onSubmitEditing={onSubmit}
+      error={hasEmailError}
+    />
+  )
+);
+SignUpEmailStep.displayName = 'SignUpEmailStep';
 
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+interface SignUpPasswordStepProps {
+  password: string;
+  confirmPassword: string;
+  showPassword: boolean;
+  isPasswordMatching: boolean;
+  passwordRules: PasswordRuleResult[];
+  togglePwdTextStyle: TextStyle;
+  onChangePassword: (value: string) => void;
+  onChangeConfirmPassword: (value: string) => void;
+  onToggleShowPassword: () => void;
+  onSubmit: () => void;
+}
 
-  const handleFieldChange = useCallback(
-    (setter: (value: string) => void) => (value: string) => {
-      setter(value);
+import type { TextStyle } from 'react-native';
+
+const SignUpPasswordStep: React.FC<SignUpPasswordStepProps> = React.memo(
+  ({
+    password,
+    confirmPassword,
+    showPassword,
+    isPasswordMatching,
+    passwordRules,
+    togglePwdTextStyle,
+    onChangePassword,
+    onChangeConfirmPassword,
+    onToggleShowPassword,
+    onSubmit,
+  }) => {
+    const showMismatchError = confirmPassword.length > 0 && !isPasswordMatching;
+
+    const visibilityToggle = useMemo(
+      () => (
+        <Pressable
+          onPress={onToggleShowPassword}
+          hitSlop={8}
+          accessibilityRole="button"
+        >
+          <Text style={[styles.togglePwdText, togglePwdTextStyle]}>
+            {showPassword ? 'Masquer' : 'Afficher'}
+          </Text>
+        </Pressable>
+      ),
+      [showPassword, togglePwdTextStyle, onToggleShowPassword]
+    );
+
+    return (
+      <View style={styles.fieldsGap}>
+        <InputField
+          placeholder="Mot de passe"
+          value={password}
+          onChangeText={onChangePassword}
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          autoCorrect={false}
+          suffix={visibilityToggle}
+        />
+
+        <PasswordStrengthChecklist password={password} rules={passwordRules} />
+
+        <InputField
+          placeholder="Confirmer le mot de passe"
+          value={confirmPassword}
+          onChangeText={onChangeConfirmPassword}
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="done"
+          onSubmitEditing={onSubmit}
+          error={showMismatchError}
+          errorMessage={
+            showMismatchError
+              ? 'Les mots de passe ne correspondent pas.'
+              : undefined
+          }
+        />
+      </View>
+    );
+  }
+);
+SignUpPasswordStep.displayName = 'SignUpPasswordStep';
+
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
+
+/**
+ * Modale d'inscription en deux étapes (`email` puis définition et validation
+ * du mot de passe) pour créer un compte NewTrading.
+ */
+export const SignUpModal: React.FC<SignUpModalProps> = React.memo(
+  ({
+    visible,
+    onClose,
+    onSuccess,
+    onNavigateToLogin,
+  }) => {
+    const { theme } = useAppTheme();
+    const { colors } = theme;
+
+    const [step, setStep] = useState<SignUpStep>('email');
+    const [loading, setLoading] = useState(false);
+    const [apiError, setApiError] = useState<string | null>(null);
+    const [isEmailAlreadyExists, setIsEmailAlreadyExists] = useState(false);
+
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
+
+    const resetForm = useCallback(() => {
+      setStep('email');
+      setEmail('');
+      setPassword('');
+      setConfirmPassword('');
+      setShowPassword(false);
       setApiError(null);
       setIsEmailAlreadyExists(false);
-    },
-    []
-  );
+    }, []);
 
-  const isEmailValid = useMemo(() => EMAIL_REGEX.test(email.trim()), [email]);
-
-  const passwordRules = useMemo(() => evaluatePasswordRules(password), [password]);
-  const isPasswordStrong = useMemo(
-    () => passwordRules.every((rule) => rule.valid),
-    [passwordRules]
-  );
-  const isPasswordMatching = password.length > 0 && password === confirmPassword;
-  const isPwdStepValid = isPasswordStrong && isPasswordMatching;
-  const canContinue = step === 'email' ? isEmailValid : isPwdStepValid;
-
-  const resetForm = useCallback(() => {
-    setStep('email');
-    setEmail('');
-    setPassword('');
-    setConfirmPassword('');
-    setShowPassword(false);
-    setApiError(null);
-    setIsEmailAlreadyExists(false);
-  }, []);
-
-  const handleClose = useCallback(() => {
-    resetForm();
-    onClose();
-  }, [resetForm, onClose]);
-
-  const handleNavigateToLogin = useCallback(() => {
-    if (!onNavigateToLogin) return;
-    resetForm();
-    onNavigateToLogin();
-  }, [onNavigateToLogin, resetForm]);
-
-  const handleNext = useCallback(async () => {
-    if (!canContinue || loading) return;
-
-    if (step === 'email') {
-      setStep('pwd');
-      return;
-    }
-
-    setLoading(true);
-    setApiError(null);
-
-    try {
-      const response = await httpClient.post('/auth/register', {
-        email: email.trim().toLowerCase(),
-        password,
-      });
-
-      const jwt = response?.data?.accessToken ?? response?.data?.token;
-      if (jwt) {
-        tokenStorage.set(jwt);
+    useEffect(() => {
+      if (!visible) {
+        resetForm();
       }
+    }, [visible, resetForm]);
 
+    const handleFieldChange = useCallback(
+      (setter: (value: string) => void) => (value: string) => {
+        setter(value);
+        setApiError(null);
+        setIsEmailAlreadyExists(false);
+      },
+      []
+    );
+
+    const handleEmailChange = useMemo(
+      () => handleFieldChange(setEmail),
+      [handleFieldChange]
+    );
+    const handlePasswordChange = useMemo(
+      () => handleFieldChange(setPassword),
+      [handleFieldChange]
+    );
+    const handleConfirmPasswordChange = useMemo(
+      () => handleFieldChange(setConfirmPassword),
+      [handleFieldChange]
+    );
+
+    const isEmailValid = useMemo(() => isValidSignUpEmail(email), [email]);
+
+    const passwordRules = useMemo(
+      () => evaluatePasswordRules(password),
+      [password]
+    );
+
+    const isPasswordStrong = useMemo(
+      () => passwordRules.every((rule) => rule.valid),
+      [passwordRules]
+    );
+
+    const isPasswordMatching = useMemo(
+      () => isValidPasswordMatch(password, confirmPassword),
+      [password, confirmPassword]
+    );
+
+    const canContinue =
+      step === 'email' ? isEmailValid : isPasswordStrong && isPasswordMatching;
+
+    const themed = useMemo(
+      () => resolveSignUpModalThemeStyle(colors),
+      [colors]
+    );
+
+    const handleClose = useCallback(() => {
       resetForm();
       onClose();
-      onSuccess();
-    } catch (error: unknown) {
-      const status = isAxiosError(error) ? error.response?.status : undefined;
-      const data = isAxiosError(error) ? error.response?.data : undefined;
+    }, [resetForm, onClose]);
 
-      if (status === 409) {
-        setIsEmailAlreadyExists(true);
-        setApiError('Cet e-mail est déjà associé à un compte.');
-        setStep('email');
-      } else if (status === 400) {
-        const backendMsg =
-          data?.detail ||
-          data?.message ||
-          data?.errors?.[0]?.defaultMessage ||
-          'Le mot de passe ne respecte pas les critères de sécurité.';
-        setApiError(backendMsg);
-      } else {
-        setApiError('Une erreur réseau est survenue. Veuillez vérifier la connexion au serveur.');
+    const handleNavigateToLogin = useCallback(() => {
+      if (!onNavigateToLogin) return;
+      resetForm();
+      onNavigateToLogin();
+    }, [onNavigateToLogin, resetForm]);
+
+    const handleBackToEmailStep = useCallback(() => {
+      setStep('email');
+    }, []);
+
+    const handleToggleShowPassword = useCallback(() => {
+      setShowPassword((prev) => !prev);
+    }, []);
+
+    const handleNext = useCallback(async () => {
+      if (!canContinue || loading) return;
+
+      if (step === 'email') {
+        setStep('pwd');
+        return;
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [canContinue, loading, step, email, password, resetForm, onClose, onSuccess]);
 
-  const leftHeaderSlot =
-    step === 'pwd' ? (
-      <Pressable
-        onPress={() => setStep('email')}
-        style={styles.backButton}
-        hitSlop={12}
-        accessibilityLabel="Retour à l'étape e-mail"
-      >
-        <Text style={[styles.backArrow, { color: colors['colors_text_primary'] }]}>
-          ←
-        </Text>
-      </Pressable>
-    ) : undefined;
+      setLoading(true);
+      setApiError(null);
 
-  return (
-    <AuthModalShell
-      visible={visible}
-      onClose={handleClose}
-      title={step === 'email' ? 'Créer un compte' : 'Sécuriser votre compte'}
-      subtitle={
-        step === 'email'
-          ? 'Saisissez votre e-mail pour commencer.'
-          : 'Définissez un mot de passe conforme aux règles de sécurité.'
+      try {
+        const response = await httpClient.post('/auth/register', {
+          email: email.trim().toLowerCase(),
+          password,
+        });
+
+        const jwt = response?.data?.accessToken ?? response?.data?.token;
+        if (jwt) {
+          tokenStorage.set(jwt);
+        }
+
+        resetForm();
+        onClose();
+        onSuccess();
+      } catch (error: unknown) {
+        const resolvedError = resolveRegisterErrorState(error);
+        setApiError(resolvedError.message);
+        setIsEmailAlreadyExists(resolvedError.emailExists);
+        if (resolvedError.shouldReturnToEmailStep) {
+          setStep('email');
+        }
+      } finally {
+        setLoading(false);
       }
-      error={apiError}
-      errorActionLabel={isEmailAlreadyExists ? 'Se connecter ?' : undefined}
-      onErrorAction={isEmailAlreadyExists ? handleNavigateToLogin : undefined}
-      leftHeaderSlot={leftHeaderSlot}
-      footer={
+    }, [canContinue, loading, step, email, password, resetForm, onClose, onSuccess]);
+
+    const leftHeaderSlot = useMemo(() => {
+      if (step !== 'pwd') return undefined;
+      return (
+        <Pressable
+          onPress={handleBackToEmailStep}
+          style={styles.backButton}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Retour à l'étape e-mail"
+        >
+          <Text style={[styles.backArrow, themed.backArrowThemeStyle]}>←</Text>
+        </Pressable>
+      );
+    }, [step, handleBackToEmailStep, themed.backArrowThemeStyle]);
+
+    const footerButton = useMemo(
+      () => (
         <Button
           label={step === 'email' ? 'Continuer' : "S'inscrire"}
           variant="primary"
@@ -172,91 +321,51 @@ export const SignUpModal: React.FC<SignUpModalProps> = ({
           style={styles.continueButton}
           onPress={handleNext}
         />
-      }
-    >
-      {step === 'email' ? (
-        <InputField
-          placeholder="E-mail"
-          value={email}
-          onChangeText={handleFieldChange(setEmail)}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="done"
-          onSubmitEditing={handleNext}
-          error={Boolean(apiError && isEmailAlreadyExists)}
-        />
-      ) : (
-        <View style={styles.fieldsGap}>
-          <InputField
-            placeholder="Mot de passe"
-            value={password}
-            onChangeText={handleFieldChange(setPassword)}
-            secureTextEntry={!showPassword}
-            autoCapitalize="none"
-            autoCorrect={false}
-            suffix={
-              <Pressable onPress={() => setShowPassword((prev) => !prev)} hitSlop={8}>
-                <Text
-                  style={[
-                    styles.togglePwdText,
-                    { color: colors['colors_text_secondary'] },
-                  ]}
-                >
-                  {showPassword ? 'Masquer' : 'Afficher'}
-                </Text>
-              </Pressable>
-            }
+      ),
+      [step, canContinue, loading, handleNext]
+    );
+
+    return (
+      <AuthModalShell
+        visible={visible}
+        onClose={handleClose}
+        title={step === 'email' ? 'Créer un compte' : 'Sécuriser votre compte'}
+        subtitle={
+          step === 'email'
+            ? 'Saisissez votre e-mail pour commencer.'
+            : 'Définissez un mot de passe conforme aux règles de sécurité.'
+        }
+        error={apiError}
+        errorActionLabel={isEmailAlreadyExists ? 'Se connecter ?' : undefined}
+        onErrorAction={isEmailAlreadyExists ? handleNavigateToLogin : undefined}
+        leftHeaderSlot={leftHeaderSlot}
+        footer={footerButton}
+      >
+        {step === 'email' ? (
+          <SignUpEmailStep
+            email={email}
+            hasEmailError={Boolean(apiError && isEmailAlreadyExists)}
+            onChangeEmail={handleEmailChange}
+            onSubmit={handleNext}
           />
-
-          <PasswordStrengthChecklist password={password} rules={passwordRules} />
-
-          <InputField
-            placeholder="Confirmer le mot de passe"
-            value={confirmPassword}
-            onChangeText={handleFieldChange(setConfirmPassword)}
-            secureTextEntry={!showPassword}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="done"
-            onSubmitEditing={handleNext}
-            error={confirmPassword.length > 0 && !isPasswordMatching}
-            errorMessage={
-              confirmPassword.length > 0 && !isPasswordMatching
-                ? 'Les mots de passe ne correspondent pas.'
-                : undefined
-            }
+        ) : (
+          <SignUpPasswordStep
+            password={password}
+            confirmPassword={confirmPassword}
+            showPassword={showPassword}
+            isPasswordMatching={isPasswordMatching}
+            passwordRules={passwordRules}
+            togglePwdTextStyle={themed.togglePwdTextThemeStyle}
+            onChangePassword={handlePasswordChange}
+            onChangeConfirmPassword={handleConfirmPasswordChange}
+            onToggleShowPassword={handleToggleShowPassword}
+            onSubmit={handleNext}
           />
-        </View>
-      )}
-    </AuthModalShell>
-  );
-};
-
-const styles = StyleSheet.create({
-  backButton: {
-    width: 28,
-    height: 28,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  backArrow: {
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  fieldsGap: {
-    width: '100%',
-    gap: 10,
-  },
-  togglePwdText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  continueButton: {
-    width: '100%',
-    maxWidth: 400,
-    height: 48,
-  },
-});
+        )}
+      </AuthModalShell>
+    );
+  }
+);
+SignUpModal.displayName = 'SignUpModal';
 
 export default SignUpModal;

@@ -1,119 +1,148 @@
 // components/table/WatchlistCompactRow.tsx
-import React from 'react';
-import { View, Text, StyleSheet, ViewStyle, useColorScheme } from 'react-native';
-import { darkColors } from '@/theme/generated/dark';
-import { lightColors } from '@/theme/generated/light';
-import { primitives } from '@/theme/generated/primitives';
-import { MarketTickerInfo } from '@/components/features/market/components/MarketTickerInfo';
+'use client';
+
+import React, { useMemo } from 'react';
+import {
+  View,
+  Text,
+  StyleProp,
+  TextStyle,
+  ViewStyle,
+} from 'react-native';
+
+import { MarketTickerInfo } from '@/components/market/components/MarketTickerInfo';
+import { useAppTheme } from '@/theme/ThemeContext';
+import {
+  formatCompactChangeAmount,
+  formatCompactChangePercent,
+  formatCompactLastPrice,
+  resolveWatchlistCompactRowTheme,
+  watchlistCompactRowStyles as styles,
+} from './watchlist-compact-row.styles';
+
+/* ============================================================================
+ * Types publics
+ * ========================================================================== */
 
 export interface WatchlistCompactRowProps {
+  /** Symbole ou libellé court de l'actif suivi (ex. `"AAPL"`, `"BTC"`). */
   symbol: string;
+  /** Dernier prix connu sous forme numérique ou déjà formatée. */
   lastPrice: number | string;
+  /** Variation absolue déterminant la couleur de tendance. */
   changeAmount: number;
+  /** Variation relative en pourcentage. */
   changePercent: number;
-  style?: ViewStyle;
+  /** Styles additionnels appliqués à la ligne. */
+  style?: StyleProp<ViewStyle>;
 }
 
-export const WatchlistCompactRow: React.FC<WatchlistCompactRowProps> = ({
-  symbol,
-  lastPrice,
-  changeAmount,
-  changePercent,
-  style,
-}) => {
-  const scheme = useColorScheme();
-  const theme = scheme === 'dark' ? darkColors : lightColors;
+/* ============================================================================
+ * Sous-composants internes
+ * ========================================================================== */
 
-  const isUp = changeAmount >= 0;
-  const trendColor = isUp
-    ? (theme['colors_badge_up-text'] ?? '#059669')
-    : (theme['colors_badge_down-text'] ?? '#DC2626');
+interface WatchlistSymbolCellProps {
+  symbol: string;
+}
 
-  const formattedLastPrice =
-    typeof lastPrice === 'number'
-      ? lastPrice.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      : lastPrice;
-
-  const formattedChangeAmount = `${isUp ? '' : ''}${changeAmount.toLocaleString('fr-FR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-
-  const formattedChangePercent = `${changePercent.toLocaleString('fr-FR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}%`;
-
-  return (
-    <View
-      style={[
-        styles.row,
-        {
-          backgroundColor: theme['colors_bg_secondary'] ?? '#FFFFFF',
-          borderBottomColor: theme['colors_divider_text'] ?? '#E5E7EB',
-        },
-        style,
-      ]}
-    >
-      <View style={styles.symbolGroup}>
-        <MarketTickerInfo size="sm" title={symbol} />
-      </View>
-
-      <Text style={[styles.priceText, { color: theme['colors_text_primary'] ?? '#0B0F19' }]}>
-        {formattedLastPrice}
-      </Text>
-
-      <Text style={[styles.changeText, { color: trendColor }]}>
-        {formattedChangeAmount}
-      </Text>
-
-      <Text style={[styles.changePercentText, { color: trendColor }]}>
-        {formattedChangePercent}
-      </Text>
+/** Colonne gauche affichant l'identifiant compact de l'actif. */
+const WatchlistSymbolCell: React.FC<WatchlistSymbolCellProps> = React.memo(
+  ({ symbol }) => (
+    <View style={styles.symbolGroup}>
+      <MarketTickerInfo size="sm" title={symbol} />
     </View>
-  );
-};
+  )
+);
+WatchlistSymbolCell.displayName = 'WatchlistSymbolCell';
 
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: primitives['spacing & layout_padding & margin_space-2'] ?? 8,
-    paddingHorizontal: primitives['spacing & layout_padding & margin_space-3'] ?? 12,
-    borderBottomWidth: primitives['border width_border-thin'] ?? 1,
-    minHeight: 40,
-  },
-  symbolGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1.2,
-    gap: 6,
-  },
-  iconContainer: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  symbolText: {
-    fontSize: primitives['typography_font size_font-size-12'] ?? 12,
-    fontWeight: '800',
-  },
-  priceText: {
-    flex: 1,
-    fontSize: primitives['typography_font size_font-size-12'] ?? 12,
-    fontWeight: '600',
-    textAlign: 'right',
-  },
-  changeText: {
-    flex: 1,
-    fontSize: primitives['typography_font size_font-size-12'] ?? 12,
-    fontWeight: '700',
-    textAlign: 'right',
-  },
-  changePercentText: {
-    flex: 1,
-    fontSize: primitives['typography_font size_font-size-12'] ?? 12,
-    fontWeight: '700',
-    textAlign: 'right',
-  },
-});
+interface WatchlistMetricCellProps {
+  value: string;
+  baseStyle: TextStyle;
+  themeStyle: TextStyle;
+}
+
+/** Cellule numérique alignée à droite pour le prix ou la variation. */
+const WatchlistMetricCell: React.FC<WatchlistMetricCellProps> = React.memo(
+  ({ value, baseStyle, themeStyle }) => (
+    <Text style={[baseStyle, themeStyle]} numberOfLines={1}>
+      {value}
+    </Text>
+  )
+);
+WatchlistMetricCell.displayName = 'WatchlistMetricCell';
+
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
+
+/**
+ * Ligne compacte d'une watchlist affichant le symbole, le dernier cours, la
+ * variation absolue et la variation en pourcentage.
+ */
+export const WatchlistCompactRow: React.FC<WatchlistCompactRowProps> =
+  React.memo(
+    ({
+      symbol,
+      lastPrice,
+      changeAmount,
+      changePercent,
+      style,
+    }) => {
+      const { theme } = useAppTheme();
+      const { colors, primitives } = theme;
+
+      const isUp = changeAmount >= 0;
+
+      const themed = useMemo(
+        () =>
+          resolveWatchlistCompactRowTheme({
+            colors,
+            primitives,
+            isUp,
+          }),
+        [colors, primitives, isUp]
+      );
+
+      const formattedLastPrice = useMemo(
+        () => formatCompactLastPrice(lastPrice),
+        [lastPrice]
+      );
+
+      const formattedChangeAmount = useMemo(
+        () => formatCompactChangeAmount(changeAmount),
+        [changeAmount]
+      );
+
+      const formattedChangePercent = useMemo(
+        () => formatCompactChangePercent(changePercent),
+        [changePercent]
+      );
+
+      return (
+        <View style={[styles.row, themed.rowThemeStyle, style]}>
+          <WatchlistSymbolCell symbol={symbol} />
+
+          <WatchlistMetricCell
+            value={formattedLastPrice}
+            baseStyle={styles.priceText}
+            themeStyle={themed.priceTextThemeStyle}
+          />
+
+          <WatchlistMetricCell
+            value={formattedChangeAmount}
+            baseStyle={styles.changeText}
+            themeStyle={themed.trendTextThemeStyle}
+          />
+
+          <WatchlistMetricCell
+            value={formattedChangePercent}
+            baseStyle={styles.changePercentText}
+            themeStyle={themed.trendTextThemeStyle}
+          />
+        </View>
+      );
+    }
+  );
+WatchlistCompactRow.displayName = 'WatchlistCompactRow';
+
+export default WatchlistCompactRow;

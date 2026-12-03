@@ -9,6 +9,7 @@ import com.newtrading.marketdata.repository.MarketCandleRepository;
 import com.newtrading.shared.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -34,6 +35,9 @@ public class MarketDataCacheService {
 
     private final StockApiClient stockApiClient;
     private final MarketCandleRepository candleRepository;
+
+    @Value("${application.marketdata.fallback.enabled:false}")
+    private boolean fallbackEnabled;
 
     private static final List<ScreenerItemDto> SCREENER_UNIVERSE = List.of(
             // --- TOP 10 ACTIONS ---
@@ -71,8 +75,8 @@ public class MarketDataCacheService {
      * Récupère l'historique complet pour le graphique :
      * 1. Vérifie si la base PostgreSQL est à jour (bougie de la dernière séance présente).
      * 2. Si OUI : sert UNIQUEMENT la base de données (zéro appel API externe).
-     * 3. Si NON ou VIDE : interroge Polygon, synchronise PostgreSQL et renvoie les données.
-     * 4. Si Polygon échoue (quota 429), renvoie les anciennes données en base ou génère un repli UI.
+     * 3. Si NON ou VIDE : interroge le fournisseur distant, synchronise PostgreSQL et renvoie les données.
+     * 4. Si l'API échoue, renvoie les anciennes données en base ou un repli uniquement si autorisé.
      */
     public List<CandleDto> getDailyHistory(String symbol) {
         String cleanSymbol = symbol.toUpperCase().trim();
@@ -97,12 +101,12 @@ public class MarketDataCacheService {
             log.info("Base vide pour {} — synchronisation API initiale", cleanSymbol);
         }
 
-        // 2. Appel API Polygon UNIQUEMENT si la base était vide ou obsolète
+        // 2. Appel API UNIQUEMENT si la base était vide ou obsolète
         List<CandleDto> realCandles = null;
         try {
             realCandles = stockApiClient.fetchDailyHistory(cleanSymbol);
         } catch (Exception e) {
-            log.warn("Appel API Polygon impossible pour {} : {}", cleanSymbol, e.getMessage());
+            log.warn("Appel API impossible pour {} : {}", cleanSymbol, e.getMessage());
         }
 
         // 3. Sauvegarde immédiate en base de données
@@ -113,13 +117,18 @@ public class MarketDataCacheService {
 
         // 4. Si l'API échoue mais qu'on a déjà des bougies en base, on sert l'existant sans bloquer
         if (latestCandleOpt.isPresent()) {
-            log.warn("Polygon indisponible : utilisation de l'historique existant en base pour {}", cleanSymbol);
+            log.warn("API indisponible : utilisation de l'historique existant en base pour {}", cleanSymbol);
             List<MarketCandle> existing = candleRepository
                     .findByAssetCodeAndTimeframeOrderByOpenTimeAsc(cleanSymbol, "1D");
             return existing.stream().map(this::toCandleDto).toList();
         }
 
         // 5. Cas extrême : base vide ET API inaccessible
+        if (!fallbackEnabled) {
+            log.warn("Aucune donnée réelle (DB vide et API indisponible) pour {} et fallback désactivé", cleanSymbol);
+            return List.of();
+        }
+
         log.warn("Aucune donnée réelle (DB vide et API indisponible) pour {} -> repli mémoire temporaire", cleanSymbol);
         return generateFallbackCandles(cleanSymbol);
     }
@@ -193,6 +202,11 @@ public class MarketDataCacheService {
                     .build();
         }
 
+        if (!fallbackEnabled) {
+            log.warn("Aucune cotation réelle disponible pour {} et fallback désactivé", cleanSymbol);
+            return null;
+        }
+
         return generateFallbackQuote(cleanSymbol);
     }
 
@@ -228,13 +242,14 @@ public class MarketDataCacheService {
                                     .multiply(BigDecimal.valueOf(100))
                                     .setScale(2, RoundingMode.HALF_UP);
                         }
-                    } else {
-                        // Repli uniquement si la base ne contient encore aucune bougie pour cet actif
+                    } else if (fallbackEnabled) {
                         QuoteDto fallback = generateFallbackQuote(symbol);
                         price = fallback.getPrice();
                         change = fallback.getChange();
                         changePercent = fallback.getChangePercent();
                         volume = fallback.getVolume();
+                    } else {
+                        log.debug("Aucune bougie en base pour {} et fallback désactivé", symbol);
                     }
 
                     return ScreenerItemDto.builder()
@@ -254,8 +269,8 @@ public class MarketDataCacheService {
     /**
      * RÈGLE STRICTE PAPER TRADING (ANTI-TRICHE) :
      * 1. Si la base PostgreSQL est à jour, utilise le prix de clôture certifié en base (ZÉRO appel API).
-     * 2. Si la base est obsolète ou vide, tente Polygon en direct.
-     * 3. Si Polygon échoue, utilise la dernière bougie en base si elle existe.
+     * 2. Si la base est obsolète ou vide, tente l'API distante en direct.
+     * 3. Si l'API échoue, utilise la dernière bougie en base si elle existe.
      * 4. Interdit formellement toute donnée simulée / mockée.
      */
     public QuoteDto getCertifiedQuoteForExecution(String symbol) {
@@ -281,11 +296,11 @@ public class MarketDataCacheService {
             }
         }
 
-        // 2. Si la base est vide ou obsolète, tentative d'appel API Polygon
+        // 2. Si la base est vide ou obsolète, tentative d'appel API distante
         try {
             QuoteDto quote = stockApiClient.fetchQuote(cleanSymbol);
             if (quote != null && quote.getPrice() != null && quote.getPrice().compareTo(BigDecimal.ZERO) > 0) {
-                log.info("Ordre validé sur cotation Polygon pour {} : {} $", cleanSymbol, quote.getPrice());
+                log.info("Ordre validé sur cotation distante pour {} : {} $", cleanSymbol, quote.getPrice());
                 return quote;
             }
         } catch (Exception e) {

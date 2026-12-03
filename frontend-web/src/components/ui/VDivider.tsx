@@ -1,39 +1,63 @@
+// src/components/ui/VDivider.tsx
 'use client';
 
-import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ViewStyle,
-} from 'react-native';
+import React, { useMemo } from 'react';
+import { View, Text, StyleProp, ViewStyle } from 'react-native';
 import { useAppTheme } from '@/theme/ThemeContext';
+import {
+  dividerStyles as styles,
+  resolveDividerColors,
+} from './divider.styles';
+
+/* ============================================================================
+ * Types publics
+ * ========================================================================== */
 
 export interface VDividerProps {
+  /** Libellé vertical optionnel inséré entre deux segments de séparation. */
   label?: string;
-  style?: ViewStyle;
+  /** Styles additionnels appliqués au conteneur du séparateur. */
+  style?: StyleProp<ViewStyle>;
 }
 
-export const VDivider: React.FC<VDividerProps> = ({ label, style }) => {
-  const { theme } = useAppTheme();
-  const { colors } = theme;
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
 
-  const lineColor = colors['colors_divider_text'];
+/**
+ * Séparateur vertical adaptatif au thème, avec prise en charge optionnelle
+ * d'un libellé centré.
+ */
+export const VDivider: React.FC<VDividerProps> = React.memo(({ label, style }) => {
+  const { theme } = useAppTheme();
+  const { lineColor, textColor } = useMemo(
+    () => resolveDividerColors(theme.colors),
+    [theme.colors]
+  );
 
   return (
     <View
-      style={[
-        styles.separator,
-        { backgroundColor: lineColor },
-      ]}
-    />
-  );
-};
+      style={[styles.verticalContainer, style]}
+      accessibilityRole="separator"
+      accessibilityLabel={label}
+    >
+      <View style={[styles.verticalLine, { backgroundColor: lineColor }]} />
 
-const styles = StyleSheet.create({
-  separator: {
-    width: 1.5,
-    height: 20,
-    flexShrink: 0,
-  },
+      {label ? (
+        <Text
+          style={[styles.verticalLabel, { color: textColor }]}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+      ) : null}
+
+      {label ? (
+        <View style={[styles.verticalLine, { backgroundColor: lineColor }]} />
+      ) : null}
+    </View>
+  );
 });
+VDivider.displayName = 'VDivider';
+
+export default VDivider;

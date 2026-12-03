@@ -1,12 +1,13 @@
+// src/hooks/useTradeWorkspace.ts
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
-import { ChartTool } from '@/components/features/market/components/ChartToolbar';
+import { ChartTool } from '@/components/market/components/ChartToolbar';
 import { tradeApi, PnLData } from '@/lib/api/tradeApi';
 import { QuoteModel } from '@/lib/api/marketApi';
-import { useMarketStream, StreamStatus } from '@/lib/hooks/useMarketStream';
+import { useMarketStream, StreamStatus } from '@/hooks/useMarketStream';
 import { TimeRange } from '@/types/timeRange';
 import { formatCashBalance } from '@/utils/marketFormatters';
 
@@ -14,11 +15,19 @@ export type RightWorkspaceTab = 'order' | 'alerts' | null;
 
 const DEFAULT_AVAILABLE_BALANCE = 100000.0;
 
+/** Nettoie et normalise un symbole d'actif provenant de l'URL ou du champ recherche. */
 function sanitizeSymbol(rawSymbol: string | null): string {
-  const cleaned = (rawSymbol ?? 'AAPL').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const cleaned = (rawSymbol ?? 'AAPL')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase();
   return cleaned.length > 0 ? cleaned : 'AAPL';
 }
 
+/**
+ * Hook principal de l'espace de trading (`/trade`) : synchronise le symbole
+ * actif, le graphique, les panneaux latéraux, les alertes, le solde et le
+ * flux de cotation temps réel STOMP.
+ */
 export function useTradeWorkspace() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -29,14 +38,21 @@ export function useTradeWorkspace() {
   );
 
   // État de navigation & outils graphiques
+  const [syncedSymbol, setSyncedSymbol] = useState<string>(symbol);
   const [searchValue, setSearchValue] = useState<string>(symbol);
   const [activeTool, setActiveTool] = useState<ChartTool>('crosshair');
   const [selectedRange, setSelectedRange] = useState<TimeRange>('3M');
-  const [chartType, setChartType] = useState<'candlestick' | 'area'>('candlestick');
-  const [chartAreaBounds, setChartAreaBounds] = useState({ width: 0, height: 0 });
+  const [chartType, setChartType] = useState<'candlestick' | 'area'>(
+    'candlestick'
+  );
+  const [chartAreaBounds, setChartAreaBounds] = useState({
+    width: 0,
+    height: 0,
+  });
 
   // État des panneaux latéraux & modales
-  const [activeRightTab, setActiveRightTab] = useState<RightWorkspaceTab>('order');
+  const [activeRightTab, setActiveRightTab] =
+    useState<RightWorkspaceTab>('order');
   const [isAlertModalOpen, setIsAlertModalOpen] = useState(false);
   const [alertRefreshToken, setAlertRefreshToken] = useState(0);
 
@@ -45,14 +61,17 @@ export function useTradeWorkspace() {
   const [currentPrice, setCurrentPrice] = useState<number>(0);
   const [priceChangePercent, setPriceChangePercent] = useState<number>(0);
   const [baselinePrice, setBaselinePrice] = useState<number>(0);
-  const [latestLiveQuote, setLatestLiveQuote] = useState<QuoteModel | null>(null);
+  const [latestLiveQuote, setLatestLiveQuote] = useState<QuoteModel | null>(
+    null
+  );
 
-  // Synchronisation du champ de recherche quand le query param `symbol` change
-  useEffect(() => {
+  // Réinitialise la recherche et la cotation courante lors d'un changement de symbole
+  if (syncedSymbol !== symbol) {
+    setSyncedSymbol(symbol);
     setSearchValue(symbol);
     setBaselinePrice(0);
     setLatestLiveQuote(null);
-  }, [symbol]);
+  }
 
   const fetchPortfolio = useCallback(async () => {
     try {
@@ -78,13 +97,19 @@ export function useTradeWorkspace() {
     };
 
     if (typeof window !== 'undefined') {
-      window.addEventListener('portfolio:updated', handleExternalPortfolioUpdate);
+      window.addEventListener(
+        'portfolio:updated',
+        handleExternalPortfolioUpdate
+      );
     }
 
     return () => {
       isMounted = false;
       if (typeof window !== 'undefined') {
-        window.removeEventListener('portfolio:updated', handleExternalPortfolioUpdate);
+        window.removeEventListener(
+          'portfolio:updated',
+          handleExternalPortfolioUpdate
+        );
       }
     };
   }, [fetchPortfolio]);
@@ -121,12 +146,17 @@ export function useTradeWorkspace() {
     setLatestLiveQuote(quote);
     setCurrentPrice(numericPrice);
 
-    if (quote.changePercent != null && Number.isFinite(Number(quote.changePercent))) {
+    if (
+      quote.changePercent != null &&
+      Number.isFinite(Number(quote.changePercent))
+    ) {
       setPriceChangePercent(Number(quote.changePercent));
     } else {
       setBaselinePrice((prevBase) => {
         if (prevBase > 0) {
-          setPriceChangePercent(((numericPrice - prevBase) / prevBase) * 100);
+          setPriceChangePercent(
+            ((numericPrice - prevBase) / prevBase) * 100
+          );
         }
         return prevBase;
       });
@@ -140,12 +170,17 @@ export function useTradeWorkspace() {
   });
 
   const toggleChartType = useCallback(() => {
-    setChartType((prev) => (prev === 'candlestick' ? 'area' : 'candlestick'));
+    setChartType((prev) =>
+      prev === 'candlestick' ? 'area' : 'candlestick'
+    );
   }, []);
 
-  const toggleRightPanel = useCallback((panel: Exclude<RightWorkspaceTab, null>) => {
-    setActiveRightTab((current) => (current === panel ? null : panel));
-  }, []);
+  const toggleRightPanel = useCallback(
+    (panel: Exclude<RightWorkspaceTab, null>) => {
+      setActiveRightTab((current) => (current === panel ? null : panel));
+    },
+    []
+  );
 
   const openAlertsPanel = useCallback(() => {
     setActiveRightTab('alerts');
@@ -154,7 +189,9 @@ export function useTradeWorkspace() {
   const handleChartAreaLayout = useCallback((width: number, height: number) => {
     if (width <= 0 || height <= 0) return;
     setChartAreaBounds((prev) =>
-      prev.width === width && prev.height === height ? prev : { width, height }
+      prev.width === width && prev.height === height
+        ? prev
+        : { width, height }
     );
   }, []);
 
@@ -173,7 +210,8 @@ export function useTradeWorkspace() {
     setAlertRefreshToken((prev) => prev + 1);
   }, []);
 
-  const availableBalance = pnlData?.currentBalance ?? DEFAULT_AVAILABLE_BALANCE;
+  const availableBalance =
+    pnlData?.currentBalance ?? DEFAULT_AVAILABLE_BALANCE;
   const formattedBalance = useMemo(
     () => formatCashBalance(availableBalance),
     [availableBalance]
@@ -198,6 +236,7 @@ export function useTradeWorkspace() {
     alertRefreshToken,
     triggerAlertsRefresh,
     currentPrice,
+    baselinePrice,
     priceChangePercent,
     latestLiveQuote,
     streamStatus,
@@ -208,3 +247,5 @@ export function useTradeWorkspace() {
     handleSearchChange,
   };
 }
+
+export default useTradeWorkspace;

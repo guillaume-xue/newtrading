@@ -4,9 +4,9 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 
-import { MarketOverviewTable } from '@/components/features/market/components/tables/MarketOverviewTable';
-import { MarketOverviewRow } from '@/components/features/market/components/tables/MarketOverviewRow';
-import { CommoditiesAndCurrenciesWidget } from '@/components/features/market/components/CommoditiesAndCurrenciesWidget';
+import { MarketOverviewTable } from '@/components/market/components/tables/MarketOverviewTable';
+import { MarketOverviewRow } from '@/components/market/components/tables/MarketOverviewRow';
+import { CommoditiesAndCurrenciesWidget } from '@/components/market/components/CommoditiesAndCurrenciesWidget';
 import { useAppTheme } from '@/theme/ThemeContext';
 import { CRYPTOS_DATA } from '../homeMarketData';
 

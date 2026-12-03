@@ -1,13 +1,15 @@
+// src/hooks/useScreenerData.ts
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+
 import { fetchScreenerData } from '@/lib/api/marketApi';
-import { ScreenerItem } from '@/components/features/market/components/tables/ScreenerTable';
+import { ScreenerItem } from '@/components/market/components/tables/ScreenerTable';
 import { mapScreenerModelToItem } from '@/screens/screener/screenerHelpers';
 
 const POLLING_INTERVAL_MS = 15_000;
 
-interface UseScreenerDataResult {
+export interface UseScreenerDataResult {
   items: ScreenerItem[];
   isInitialLoading: boolean;
   isRefreshing: boolean;
@@ -68,14 +70,18 @@ export function useScreenerData(
   }, []);
 
   useEffect(() => {
-    loadScreener();
+    // Diffère l'exécution initiale pour éviter les rendus en cascade synchrones
+    const initialTimer = setTimeout(() => {
+      void loadScreener();
+    }, 0);
 
-    const timer = setInterval(() => {
-      loadScreener();
+    const pollTimer = setInterval(() => {
+      void loadScreener();
     }, pollingIntervalMs);
 
     return () => {
-      clearInterval(timer);
+      clearTimeout(initialTimer);
+      clearInterval(pollTimer);
     };
   }, [loadScreener, pollingIntervalMs]);
 
@@ -87,3 +93,5 @@ export function useScreenerData(
     refresh: loadScreener,
   };
 }
+
+export default useScreenerData;

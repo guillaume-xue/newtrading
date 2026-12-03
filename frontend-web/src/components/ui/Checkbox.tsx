@@ -1,126 +1,110 @@
+// src/components/ui/Checkbox.tsx
 'use client';
 
-// src/components/ui/Checkbox.tsx
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   Pressable,
   View,
   Text,
-  StyleSheet,
   ViewStyle,
+  StyleProp,
 } from 'react-native';
 import Image from 'next/image';
 
 import Cross from '@/assets/icons/cross.svg';
 import { useAppTheme } from '@/theme/ThemeContext';
+import {
+  checkboxStyles as styles,
+  resolveCheckboxThemeStyle,
+} from './checkbox.styles';
+
+/* ============================================================================
+ * Types publics
+ * ========================================================================== */
 
 export interface CheckboxProps {
+  /** État coché/décoché de la case. */
   checked: boolean;
+  /** Callback déclenché lors du changement d'état. */
   onChange: (checked: boolean) => void;
+  /** Libellé optionnel affiché à droite de la case. */
   label?: string;
+  /** Désactive l'interaction et réduit l'opacité. */
   disabled?: boolean;
-  style?: ViewStyle;
+  /** Label d'accessibilité explicite (fallback sur `label`). */
+  accessibilityLabel?: string;
+  /** Styles additionnels appliqués au conteneur principal. */
+  style?: StyleProp<ViewStyle>;
 }
 
-export const Checkbox: React.FC<CheckboxProps> = ({
-  checked,
-  onChange,
-  label,
-  disabled = false,
-  style,
-}) => {
-  const { theme } = useAppTheme();
-  const { colors, primitives, isDark } = theme;
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
 
-  const boxBorderColor = checked
-    ? colors['colors_badge_primary-action-bg']
-    : colors['colors_select_border'];
+export const Checkbox: React.FC<CheckboxProps> = React.memo(
+  ({
+    checked,
+    onChange,
+    label,
+    disabled = false,
+    accessibilityLabel,
+    style,
+  }) => {
+    const { theme } = useAppTheme();
+    const { colors, primitives } = theme;
 
-  const boxBgColor = checked
-    ? colors['colors_badge_primary-action-bg']
-    : colors['colors_bg_secondary'];
+    const handlePress = useCallback(() => {
+      if (!disabled) {
+        onChange(!checked);
+      }
+    }, [checked, disabled, onChange]);
 
-  const iconFilter = useMemo(() => {
-    // Si coché, l'icône de validation est blanche
-    return 'brightness(0) invert(1)';
-  }, []);
+    const themed = useMemo(
+      () => resolveCheckboxThemeStyle(checked, colors, primitives),
+      [checked, colors, primitives]
+    );
 
-  return (
-    <Pressable
-      onPress={() => onChange(!checked)}
-      disabled={disabled}
-      style={({ pressed }) => [
+    const getContainerStyle = useCallback(
+      ({ pressed }: { pressed: boolean }): StyleProp<ViewStyle> => [
         styles.container,
-        pressed && styles.pressed,
+        pressed && !disabled && styles.pressed,
         disabled && styles.disabled,
         style,
-      ]}
-    >
-      <View
-        style={[
-          styles.box,
-          {
-            borderColor: boxBorderColor,
-            backgroundColor: boxBgColor,
-            borderRadius: primitives['spacing & layout_border radius_radius-sm'] ?? 6,
-          },
-        ]}
+      ],
+      [disabled, style]
+    );
+
+    return (
+      <Pressable
+        onPress={handlePress}
+        disabled={disabled}
+        accessibilityRole="checkbox"
+        accessibilityLabel={accessibilityLabel ?? label}
+        accessibilityState={{ checked, disabled }}
+        style={getContainerStyle}
       >
-        <Image
-          src={Cross}
-          width={14}
-          height={14}
-          alt=""
-          style={{
-            opacity: checked ? 1 : 0,
-            filter: iconFilter,
-          }}
-        />
-      </View>
+        <View style={[styles.box, themed.boxStyle]}>
+          <Image
+            src={Cross}
+            width={14}
+            height={14}
+            alt=""
+            style={themed.iconStyle}
+          />
+        </View>
 
-      {label ? (
-        <Text
-          style={[
-            styles.label,
-            {
-              color: colors['colors_checklist_text'],
-              marginLeft: primitives['spacing & layout_padding & margin_space-3'] ?? 10,
-              fontSize: primitives['typography_font size_font-size-14'] ?? 14,
-              lineHeight: primitives['typography_line height_line-height-20'] ?? 20,
-            },
-          ]}
-          numberOfLines={1}
-        >
-          {label}
-        </Text>
-      ) : null}
-    </Pressable>
-  );
-};
-
-const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    cursor: 'pointer',
-  },
-  box: {
-    width: 22,
-    height: 22,
-    borderWidth: 2,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  label: {
-    fontWeight: '500',
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  disabled: {
-    opacity: 0.4,
-  },
-});
+        {label ? (
+          <Text
+            style={[styles.label, themed.labelStyle]}
+            numberOfLines={1}
+          >
+            {label}
+          </Text>
+        ) : null}
+      </Pressable>
+    );
+  }
+);
+Checkbox.displayName = 'Checkbox';
 
 export default Checkbox;

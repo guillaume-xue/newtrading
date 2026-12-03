@@ -1,136 +1,109 @@
 // components/ui/WidgetHeader.tsx
 'use client';
 
-import React from 'react';
+import React, { useMemo, useCallback } from 'react';
 import {
   View,
   Text,
   Pressable,
-  StyleSheet,
+  StyleProp,
   ViewStyle,
   TextStyle,
 } from 'react-native';
 
 import { useAppTheme } from '@/theme/ThemeContext';
+import {
+  resolveWidgetHeaderThemeStyle,
+  widgetHeaderStyles as styles,
+} from './widget-header.styles';
+
+/* ============================================================================
+ * Types publics
+ * ========================================================================== */
 
 export interface WidgetHeaderProps {
-  /**
-   * Titre du widget (ex: "ORDER ENTRY")
-   */
+  /** Titre du widget (ex. `"ORDER ENTRY"`). */
   title: string;
-  /**
-   * Action au clic sur le bouton de menu (...)
-   */
+  /** Action déclenchée au clic sur le bouton de menu (`...`). */
   onMenuPress?: () => void;
-  /**
-   * Élément d'action optionnel personnalisé à droite (remplace les trois points si fourni)
-   */
+  /** Action personnalisée à droite remplaçant le bouton menu par défaut. */
   rightAction?: React.ReactNode;
-  /**
-   * Style personnalisé pour le conteneur
-   */
-  style?: ViewStyle;
-  /**
-   * Style personnalisé pour le texte
-   */
-  titleStyle?: TextStyle;
+  /** Styles additionnels appliqués au conteneur d'en-tête. */
+  style?: StyleProp<ViewStyle>;
+  /** Styles additionnels appliqués au titre du widget. */
+  titleStyle?: StyleProp<TextStyle>;
 }
 
-export const WidgetHeader: React.FC<WidgetHeaderProps> = ({
-  title,
-  onMenuPress,
-  rightAction,
-  style,
-  titleStyle,
-}) => {
-  const { theme } = useAppTheme();
-  const { colors, primitives } = theme;
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
 
-  const titleColor = colors['colors_text_primary'];
-  const dotColor = colors['colors_text_secondary'];
+/**
+ * Barre d'en-tête standardisée pour les widgets (ordre, graphique, watchlist,
+ * heatmap...) avec titre en majuscules et menu contextuel optionnel.
+ */
+export const WidgetHeader: React.FC<WidgetHeaderProps> = React.memo(
+  ({ title, onMenuPress, rightAction, style, titleStyle }) => {
+    const { theme } = useAppTheme();
+    const { colors, primitives } = theme;
 
-  return (
-    <View
-      style={[
-        styles.container,
-        {
-          paddingHorizontal: primitives['spacing & layout_padding & margin_space-4'] ?? 16,
-        },
-        style,
-      ]}
-    >
-      <Text
+    const themed = useMemo(
+      () => resolveWidgetHeaderThemeStyle(colors, primitives),
+      [colors, primitives]
+    );
+
+    const getMenuButtonStyle = useCallback(
+      ({ pressed }: { pressed: boolean }): StyleProp<ViewStyle> => [
+        styles.menuButton,
+        themed.menuButtonThemeStyle,
+        pressed && onMenuPress ? styles.pressed : undefined,
+      ],
+      [themed.menuButtonThemeStyle, onMenuPress]
+    );
+
+    return (
+      <View
         style={[
-          styles.title,
-          {
-            color: titleColor,
-            fontSize: primitives['typography_font size_font-size-14'] ?? 14,
-            lineHeight: primitives['typography_line height_line-height-20'] ?? 20,
-          },
-          titleStyle,
+          styles.container,
+          themed.containerThemeStyle,
+          style,
         ]}
-        numberOfLines={1}
       >
-        {title}
-      </Text>
-
-      {rightAction ? (
-        rightAction
-      ) : (
-        <Pressable
-          onPress={onMenuPress}
-          hitSlop={8}
-          accessibilityLabel="Options du widget"
-          style={({ pressed }) => [
-            styles.menuButton,
-            {
-              padding: primitives['spacing & layout_padding & margin_space-1'] ?? 4,
-            },
-            pressed && styles.pressed,
+        <Text
+          style={[
+            styles.title,
+            themed.titleThemeStyle,
+            titleStyle,
           ]}
+          numberOfLines={1}
         >
-          {/* Trois points horizontaux alignés */}
-          <View style={styles.dotsRow}>
-            <View style={[styles.dot, { backgroundColor: dotColor }]} />
-            <View style={[styles.dot, { backgroundColor: dotColor }]} />
-            <View style={[styles.dot, { backgroundColor: dotColor }]} />
-          </View>
-        </Pressable>
-      )}
-    </View>
-  );
-};
+          {title}
+        </Text>
 
-const styles = StyleSheet.create({
-  container: {
-    height: 48,
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  title: {
-    fontWeight: '800',
-    letterSpacing: -0.2,
-    textTransform: 'uppercase',
-  },
-  menuButton: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  pressed: {
-    opacity: 0.6,
-  },
-  dotsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  dot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-  },
-});
+        {rightAction ? (
+          rightAction
+        ) : (
+          <Pressable
+            onPress={onMenuPress}
+            disabled={!onMenuPress}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Options du widget"
+            accessibilityState={{ disabled: !onMenuPress }}
+            style={getMenuButtonStyle}
+          >
+            {/* Trois points horizontaux alignés */}
+            <View style={styles.dotsRow}>
+              <View style={[styles.dot, themed.dotThemeStyle]} />
+              <View style={[styles.dot, themed.dotThemeStyle]} />
+              <View style={[styles.dot, themed.dotThemeStyle]} />
+            </View>
+          </Pressable>
+        )}
+      </View>
+    );
+  }
+);
+WidgetHeader.displayName = 'WidgetHeader';
 
 export default WidgetHeader;

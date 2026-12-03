@@ -1,260 +1,234 @@
+// src/components/ui/InputField.tsx
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, {
+  ComponentRef,
+  useState,
+  useEffect,
+  useRef,
+  useMemo,
+  useCallback,
+} from 'react';
 import {
   View,
   Text,
   TextInput,
-  StyleSheet,
   TextInputProps,
   Pressable,
-  Platform,
   Animated,
 } from 'react-native';
 
 import { useAppTheme } from '@/theme/ThemeContext';
+import {
+  createFloatingLabelAnimation,
+  inputFieldStyles as styles,
+  resolveInputFieldThemeStyle,
+} from './input-field.styles';
+
+/* ============================================================================
+ * Types publics & internes
+ * ========================================================================== */
 
 export interface InputFieldProps extends TextInputProps {
+  /** Libellé flottant affiché au-dessus ou au centre du champ. */
   label?: string;
+  /** Active l'état d'erreur ou fournit directement le message d'erreur. */
   error?: boolean | string;
+  /** Message d'erreur affiché sous le champ lorsque l'état d'erreur est actif. */
   errorMessage?: string;
+  /** Suffixe textuel (ex. symbole devise) ou composant custom à droite. */
   suffix?: string | React.ReactNode;
 }
 
-export const InputField: React.FC<InputFieldProps> = ({
-  label,
-  value,
-  defaultValue,
-  placeholder,
-  error = false,
-  errorMessage,
-  suffix,
-  style,
-  onFocus,
-  onBlur,
-  onChangeText,
-  ...props
-}) => {
-  const { theme } = useAppTheme();
-  const { colors, primitives } = theme;
+type TextInputInstance = ComponentRef<typeof TextInput>;
+type TextInputFocusHandler = NonNullable<TextInputProps['onFocus']>;
+type TextInputBlurHandler = NonNullable<TextInputProps['onBlur']>;
+type TextInputFocusParam = Parameters<TextInputFocusHandler>[0];
+type TextInputBlurParam = Parameters<TextInputBlurHandler>[0];
 
-  const [isFocused, setIsFocused] = useState(false);
-  const [internalValue, setInternalValue] = useState(
-    (value !== undefined ? value : defaultValue) ?? ''
-  );
-  const inputRef = useRef<TextInput>(null);
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
 
-  // Synchronise l'état interne si le parent réinitialise `value` (ex. fermeture de modale)
-  useEffect(() => {
-    if (value !== undefined) {
-      setInternalValue(value);
-    }
-  }, [value]);
+/**
+ * Champ de saisie avec label flottant animé, gestion des états de focus/erreur,
+ * suffixe optionnel et compatibilité contrôlée / non contrôlée.
+ */
+export const InputField: React.FC<InputFieldProps> = React.memo(
+  ({
+    label,
+    value,
+    defaultValue,
+    placeholder,
+    error = false,
+    errorMessage,
+    suffix,
+    style,
+    onFocus,
+    onBlur,
+    onChangeText,
+    ...props
+  }) => {
+    const { theme } = useAppTheme();
+    const { colors, primitives } = theme;
 
-  const currentText = value !== undefined ? String(value) : String(internalValue);
-  const isFilled = currentText.length > 0;
-  const isFloating = isFocused || isFilled;
-  const animatedValue = useRef(new Animated.Value(isFloating ? 1 : 0)).current;
+    const [isFocused, setIsFocused] = useState(false);
+    const [internalValue, setInternalValue] = useState<string>(
+      String((value !== undefined ? value : defaultValue) ?? '')
+    );
+    const inputRef = useRef<TextInputInstance>(null);
 
-  useEffect(() => {
-    Animated.timing(animatedValue, {
-      toValue: isFloating ? 1 : 0,
-      duration: 180,
-      useNativeDriver: false,
-    }).start();
-  }, [isFloating, animatedValue]);
-
-  const handleChangeText = useCallback(
-    (text: string) => {
-      if (value === undefined) {
-        setInternalValue(text);
+    // Synchronise l'état interne lorsque `value` est piloté ou réinitialisé par le parent
+    useEffect(() => {
+      if (value !== undefined) {
+        setInternalValue(String(value));
       }
-      onChangeText?.(text);
-    },
-    [value, onChangeText]
-  );
+    }, [value]);
 
-  const handleContainerPress = useCallback(() => {
-    inputRef.current?.focus();
-  }, []);
+    const currentText =
+      value !== undefined ? String(value) : internalValue;
+    const isFilled = currentText.length > 0;
+    const isFloating = isFocused || isFilled;
 
-  const hasError = Boolean(error) || Boolean(errorMessage);
-  const resolvedErrorMessage = typeof error === 'string' ? error : errorMessage;
+    const animatedValue = useRef(
+      new Animated.Value(isFloating ? 1 : 0)
+    ).current;
 
-  const borderColor = useMemo(() => {
-    if (hasError) return colors['colors_input_warning-border'];
-    if (isFocused) return colors['colors_input_select-border'];
-    return colors['colors_input_primary-border'];
-  }, [hasError, isFocused, colors]);
+    useEffect(() => {
+      Animated.timing(animatedValue, {
+        toValue: isFloating ? 1 : 0,
+        duration: 180,
+        useNativeDriver: false,
+      }).start();
+    }, [isFloating, animatedValue]);
 
-  const labelColor = useMemo(() => {
-    if (hasError) return colors['colors_input_warning-text'];
-    if (isFocused) return colors['colors_input_select-text'];
-    return colors['colors_input_secondary-text'];
-  }, [hasError, isFocused, colors]);
+    const floatingAnimation = useMemo(
+      () => createFloatingLabelAnimation(animatedValue),
+      [animatedValue]
+    );
 
-  const labelTop = animatedValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: [17, 6],
-  });
+    const handleChangeText = useCallback(
+      (text: string) => {
+        if (value === undefined) {
+          setInternalValue(text);
+        }
+        onChangeText?.(text);
+      },
+      [value, onChangeText]
+    );
 
-  const labelFontSize = animatedValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: [15, 11],
-  });
+    const handleContainerPress = useCallback(() => {
+      inputRef.current?.focus();
+    }, []);
 
-  const effectiveLabel = label || placeholder;
+    const handleFocus = useCallback(
+      (e: TextInputFocusParam) => {
+        setIsFocused(true);
+        onFocus?.(e);
+      },
+      [onFocus]
+    );
 
-  return (
-    <View style={styles.outerContainer}>
-      <Pressable
-        onPress={handleContainerPress}
-        accessibilityRole="none"
-        style={[
-          styles.container,
-          {
-            backgroundColor: colors['colors_input_primary-bg'],
-            borderColor,
-            borderRadius: primitives['spacing & layout_border radius_radius-md'] ?? 8,
-            borderWidth: primitives['border width_border-thin'] ?? 1,
-            paddingHorizontal: primitives['spacing & layout_padding & margin_space-3'] ?? 12,
-          },
-        ]}
-      >
-        <View style={styles.inputWrapper}>
-          {effectiveLabel ? (
-            <Animated.Text
-              style={[
-                styles.floatingLabel,
-                {
-                  top: labelTop,
-                  fontSize: labelFontSize,
-                  color: labelColor,
-                },
-              ]}
-              numberOfLines={1}
-            >
-              {effectiveLabel}
-            </Animated.Text>
-          ) : null}
+    const handleBlur = useCallback(
+      (e: TextInputBlurParam) => {
+        setIsFocused(false);
+        onBlur?.(e);
+      },
+      [onBlur]
+    );
 
-          <TextInput
-            ref={inputRef}
-            value={value}
-            defaultValue={defaultValue}
-            onChangeText={handleChangeText}
-            aria-invalid={hasError}
-            placeholderTextColor={colors['colors_input_secondary-text']}
-            style={[
-              styles.input,
-              { color: colors['colors_input_primary-text'] },
-              effectiveLabel && styles.inputShifted,
-              style,
-              styles.webInputReset,
-            ]}
-            onFocus={(e) => {
-              setIsFocused(true);
-              onFocus?.(e);
-            }}
-            onBlur={(e) => {
-              setIsFocused(false);
-              onBlur?.(e);
-            }}
-            {...props}
-          />
-        </View>
+    const hasError = Boolean(error) || Boolean(errorMessage);
+    const resolvedErrorMessage =
+      typeof error === 'string' ? error : errorMessage;
 
-        {suffix ? (
-          <View style={styles.suffixContainer}>
-            {typeof suffix === 'string' ? (
-              <Text
-                style={[
-                  styles.suffixText,
-                  { color: colors['colors_input_secondary-text'] },
-                ]}
-              >
-                {suffix}
-              </Text>
-            ) : (
-              suffix
-            )}
-          </View>
-        ) : null}
-      </Pressable>
+    const themed = useMemo(
+      () =>
+        resolveInputFieldThemeStyle(hasError, isFocused, colors, primitives),
+      [hasError, isFocused, colors, primitives]
+    );
 
-      {hasError && resolvedErrorMessage ? (
-        <Text
-          accessibilityRole="alert"
-          style={[
-            styles.errorMessage,
-            { color: colors['colors_input_warning-text'] },
-          ]}
+    const effectiveLabel = label || placeholder;
+    const resolvedPlaceholder =
+      effectiveLabel && placeholder === effectiveLabel ? undefined : placeholder;
+
+    return (
+      <View style={styles.outerContainer}>
+        <Pressable
+          onPress={handleContainerPress}
+          accessibilityRole="none"
+          style={[styles.container, themed.containerStyle]}
         >
-          {resolvedErrorMessage}
-        </Text>
-      ) : null}
-    </View>
-  );
-};
+          <View style={styles.inputWrapper}>
+            {effectiveLabel ? (
+              <Animated.Text
+                style={[
+                  styles.floatingLabel,
+                  {
+                    top: floatingAnimation.top,
+                    fontSize: floatingAnimation.fontSize,
+                    color: themed.labelColor,
+                  },
+                ]}
+                numberOfLines={1}
+              >
+                {effectiveLabel}
+              </Animated.Text>
+            ) : null}
 
-const styles = StyleSheet.create({
-  outerContainer: {
-    width: '100%',
-    marginBottom: 8,
-  },
-  container: {
-    height: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    position: 'relative',
-  },
-  inputWrapper: {
-    flex: 1,
-    height: '100%',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  floatingLabel: {
-    position: 'absolute',
-    left: 0,
-    pointerEvents: 'none',
-    fontWeight: '500',
-    zIndex: 1,
-  },
-  input: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '600',
-    padding: 0,
-    margin: 0,
-  },
-  webInputReset: Platform.select({
-    web: {
-      outlineWidth: 0,
-      outlineColor: 'transparent',
-      boxShadow: 'none',
-    },
-    default: {},
-  }),
-  inputShifted: {
-    marginTop: 16,
-  },
-  suffixContainer: {
-    marginLeft: 8,
-    justifyContent: 'center',
-    alignItems: 'flex-end',
-  },
-  suffixText: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  errorMessage: {
-    fontSize: 12,
-    lineHeight: 16,
-    marginTop: 4,
-    marginLeft: 4,
-    fontWeight: '500',
-  },
-});
+            <TextInput
+              ref={inputRef}
+              value={value}
+              defaultValue={defaultValue}
+              placeholder={resolvedPlaceholder}
+              onChangeText={handleChangeText}
+              aria-invalid={hasError}
+              placeholderTextColor={themed.placeholderTextColor}
+              style={[
+                styles.input,
+                { color: themed.inputTextColor },
+                effectiveLabel ? styles.inputShifted : undefined,
+                style,
+                styles.webInputReset,
+              ]}
+              onFocus={handleFocus}
+              onBlur={handleBlur}
+              {...props}
+            />
+          </View>
+
+          {suffix ? (
+            <View style={styles.suffixContainer}>
+              {typeof suffix === 'string' ? (
+                <Text
+                  style={[
+                    styles.suffixText,
+                    { color: themed.suffixTextColor },
+                  ]}
+                >
+                  {suffix}
+                </Text>
+              ) : (
+                suffix
+              )}
+            </View>
+          ) : null}
+        </Pressable>
+
+        {hasError && resolvedErrorMessage ? (
+          <Text
+            accessibilityRole="alert"
+            style={[
+              styles.errorMessage,
+              { color: themed.errorTextColor },
+            ]}
+          >
+            {resolvedErrorMessage}
+          </Text>
+        ) : null}
+      </View>
+    );
+  }
+);
+InputField.displayName = 'InputField';
 
 export default InputField;

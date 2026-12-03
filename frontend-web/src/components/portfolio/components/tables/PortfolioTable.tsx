@@ -1,153 +1,90 @@
+// PortfolioTable.tsx
 'use client';
 
-import React from 'react';
-import { View, Text, StyleSheet, ViewStyle } from 'react-native';
+import React, { useMemo } from 'react';
+import {
+  View,
+  Text,
+  StyleProp,
+  ViewStyle,
+} from 'react-native';
+
 import { useAppTheme } from '@/theme/ThemeContext';
+import {
+  PORTFOLIO_COLUMN_STYLE_BY_KEY,
+  PORTFOLIO_TABLE_COLUMNS,
+  ResolvedPortfolioTableTheme,
+  portfolioTableStyles as styles,
+  resolvePortfolioTableTheme,
+} from './portfolio-table.styles';
+
+/* ============================================================================
+ * Types publics
+ * ========================================================================== */
 
 export interface PortfolioTableProps {
+  /** Lignes du tableau (typiquement une liste de composants `PortfolioPositionRow`). */
   children: React.ReactNode;
-  style?: ViewStyle;
+  /** Styles additionnels appliqués au conteneur du tableau. */
+  style?: StyleProp<ViewStyle>;
 }
 
-export const PortfolioTable: React.FC<PortfolioTableProps> = ({ children, style }) => {
-  const { theme } = useAppTheme();
-  const { colors, primitives } = theme;
+/* ============================================================================
+ * Sous-composant interne
+ * ========================================================================== */
 
-  const bgCard = colors['colors_bg_secondary'];
-  const borderCard = colors['colors_divider_text'];
-  const textHeader = colors['colors_text_primary'];
+interface PortfolioTableHeaderProps {
+  themed: ResolvedPortfolioTableTheme;
+}
 
-  return (
-    <View
-      style={[
-        styles.container,
-        {
-          backgroundColor: bgCard,
-          borderColor: borderCard,
-          borderRadius: primitives['spacing & layout_border radius_radius-lg'] ?? 16,
-          borderWidth: primitives['border width_border-thin'] ?? 1,
-        },
-        style,
-      ]}
-    >
-      {/* En-tête de colonnes */}
-      <View
-        style={[
-          styles.headerRow,
-          {
-            borderBottomColor: borderCard,
-            paddingVertical: primitives['spacing & layout_padding & margin_space-4'] ?? 16,
-            paddingHorizontal: primitives['spacing & layout_padding & margin_space-4'] ?? 16,
-            borderBottomWidth: primitives['border width_border-thin'] ?? 1,
-          },
-        ]}
-      >
+/** En-tête des 7 colonnes du tableau des positions du portefeuille. */
+const PortfolioTableHeader: React.FC<PortfolioTableHeaderProps> = React.memo(
+  ({ themed }) => (
+    <View style={[styles.headerRow, themed.headerRowThemeStyle]}>
+      {PORTFOLIO_TABLE_COLUMNS.map((column) => (
         <Text
+          key={column.key}
           style={[
             styles.headerCell,
-            {
-              flex: 2.2,
-              color: textHeader,
-              fontSize: primitives['typography_font size_font-size-12'] ?? 12,
-            },
+            PORTFOLIO_COLUMN_STYLE_BY_KEY[column.key],
+            themed.headerCellThemeStyle,
           ]}
+          numberOfLines={1}
         >
-          ACTIF / TICKER
+          {column.label}
         </Text>
-        <Text
-          style={[
-            styles.headerCell,
-            {
-              flex: 1.5,
-              color: textHeader,
-              fontSize: primitives['typography_font size_font-size-12'] ?? 12,
-            },
-          ]}
-        >
-          PRIX MOYEN (PRU)
-        </Text>
-        <Text
-          style={[
-            styles.headerCell,
-            {
-              flex: 1.5,
-              color: textHeader,
-              fontSize: primitives['typography_font size_font-size-12'] ?? 12,
-            },
-          ]}
-        >
-          COURS ACTUEL
-        </Text>
-        <Text
-          style={[
-            styles.headerCell,
-            {
-              flex: 1.8,
-              color: textHeader,
-              fontSize: primitives['typography_font size_font-size-12'] ?? 12,
-            },
-          ]}
-        >
-          QUANTITÉ / VALORISATION
-        </Text>
-        <Text
-          style={[
-            styles.headerCell,
-            {
-              flex: 1.5,
-              color: textHeader,
-              fontSize: primitives['typography_font size_font-size-12'] ?? 12,
-            },
-          ]}
-        >
-          P&L NON RÉALISÉ ($)
-        </Text>
-        <Text
-          style={[
-            styles.headerCell,
-            {
-              flex: 1.2,
-              color: textHeader,
-              fontSize: primitives['typography_font size_font-size-12'] ?? 12,
-            },
-          ]}
-        >
-          P&L (%)
-        </Text>
-        <Text
-          style={[
-            styles.headerCell,
-            {
-              flex: 1,
-              textAlign: 'right',
-              color: textHeader,
-              fontSize: primitives['typography_font size_font-size-12'] ?? 12,
-            },
-          ]}
-        >
-          ACTION
-        </Text>
-      </View>
-
-      {/* Lignes du tableau */}
-      <View>{children}</View>
+      ))}
     </View>
-  );
-};
+  )
+);
+PortfolioTableHeader.displayName = 'PortfolioTableHeader';
 
-const styles = StyleSheet.create({
-  container: {
-    width: '100%',
-    overflow: 'hidden',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  headerCell: {
-    fontWeight: '800',
-    letterSpacing: -0.2,
-  },
-});
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
+
+/**
+ * Conteneur tabulaire thématisé regroupant l'en-tête des colonnes des positions
+ * et les lignes `PortfolioPositionRow` du portefeuille.
+ */
+export const PortfolioTable: React.FC<PortfolioTableProps> = React.memo(
+  ({ children, style }) => {
+    const { theme } = useAppTheme();
+    const { colors, primitives } = theme;
+
+    const themed = useMemo(
+      () => resolvePortfolioTableTheme(colors, primitives),
+      [colors, primitives]
+    );
+
+    return (
+      <View style={[styles.container, themed.containerThemeStyle, style]}>
+        <PortfolioTableHeader themed={themed} />
+        <View>{children}</View>
+      </View>
+    );
+  }
+);
+PortfolioTable.displayName = 'PortfolioTable';
 
 export default PortfolioTable;

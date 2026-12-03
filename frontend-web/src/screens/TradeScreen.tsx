@@ -4,9 +4,9 @@ import React, { Suspense, useCallback } from 'react';
 import { View, StyleSheet, LayoutChangeEvent } from 'react-native';
 
 import { AppHeader } from '@/components/layout/AppHeader';
-import { TradingChart } from '@/components/features/market/components/TradingChart';
-import { ChartToolbar } from '@/components/features/market/components/ChartToolbar';
-import { CreateAlertModal } from '@/components/features/market/components/CreateAlertModal';
+import { TradingChart } from '@/components/market/components/TradingChart';
+import { ChartToolbar } from '@/components/market/components/ChartToolbar';
+import { CreateAlertModal } from '@/components/market/components/CreateAlertModal';
 import { useTradeWorkspace } from '@/hooks/useTradeWorkspace';
 import { TradeTickerOverlay } from '@/screens/trade/TradeTickerOverlay';
 import { TradeRightDock } from '@/screens/trade/TradeRightDock';

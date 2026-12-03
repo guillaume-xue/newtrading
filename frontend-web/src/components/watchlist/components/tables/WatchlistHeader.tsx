@@ -1,65 +1,68 @@
 // components/table/WatchlistHeader.tsx
-import React from 'react';
-import { View, Text, StyleSheet, ViewStyle, useColorScheme } from 'react-native';
-import { darkColors } from '@/theme/generated/dark';
-import { lightColors } from '@/theme/generated/light';
-import { primitives } from '@/theme/generated/primitives';
+'use client';
+
+import React, { useMemo } from 'react';
+import {
+  View,
+  Text,
+  StyleProp,
+  ViewStyle,
+} from 'react-native';
+
+import { useAppTheme } from '@/theme/ThemeContext';
+import {
+  WATCHLIST_COLUMN_STYLE_BY_KEY,
+  WATCHLIST_HEADER_COLUMNS,
+  resolveWatchlistHeaderTheme,
+  watchlistHeaderStyles as styles,
+} from './watchlist-header.styles';
+
+/* ============================================================================
+ * Types publics
+ * ========================================================================== */
 
 export interface WatchlistHeaderProps {
-  style?: ViewStyle;
+  /** Styles additionnels appliqués à la ligne d'en-tête. */
+  style?: StyleProp<ViewStyle>;
 }
 
-export const WatchlistHeader: React.FC<WatchlistHeaderProps> = ({ style }) => {
-  const scheme = useColorScheme();
-  const theme = scheme === 'dark' ? darkColors : lightColors;
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
 
-  return (
-    <View
-      style={[
-        styles.headerRow,
-        {
-          backgroundColor: theme['colors_bg_secondary'] ?? '#FFFFFF',
-          borderBottomColor: theme['colors_divider_text'] ?? '#E5E7EB',
-        },
-        style,
-      ]}
-    >
-      <Text style={[styles.headerText, styles.colSymbol, { color: theme['colors_text_primary'] ?? '#0B0F19' }]}>
-        Symbole
-      </Text>
-      <Text style={[styles.headerText, styles.colNumber, { color: theme['colors_text_primary'] ?? '#0B0F19' }]}>
-        Dernier
-      </Text>
-      <Text style={[styles.headerText, styles.colNumber, { color: theme['colors_text_primary'] ?? '#0B0F19' }]}>
-        Chg
-      </Text>
-      <Text style={[styles.headerText, styles.colNumber, { color: theme['colors_text_primary'] ?? '#0B0F19' }]}>
-        Chg %
-      </Text>
-    </View>
-  );
-};
+/**
+ * En-tête compact d'une watchlist aligné sur les colonnes de
+ * `WatchlistCompactRow` (`Symbole`, `Dernier`, `Chg`, `Chg %`).
+ */
+export const WatchlistHeader: React.FC<WatchlistHeaderProps> = React.memo(
+  ({ style }) => {
+    const { theme } = useAppTheme();
+    const { colors, primitives } = theme;
 
-const styles = StyleSheet.create({
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: primitives['spacing & layout_padding & margin_space-2'] ?? 8,
-    paddingHorizontal: primitives['spacing & layout_padding & margin_space-3'] ?? 12,
-    borderBottomWidth: primitives['border width_border-thin'] ?? 1,
-  },
-  headerText: {
-    fontSize: primitives['typography_font size_font-size-12'] ?? 12,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
-  colSymbol: {
-    flex: 1.2,
-    textAlign: 'left',
-  },
-  colNumber: {
-    flex: 1,
-    textAlign: 'right',
-  },
-});
+    const themed = useMemo(
+      () => resolveWatchlistHeaderTheme(colors, primitives),
+      [colors, primitives]
+    );
+
+    return (
+      <View style={[styles.headerRow, themed.headerRowThemeStyle, style]}>
+        {WATCHLIST_HEADER_COLUMNS.map((column) => (
+          <Text
+            key={column.key}
+            style={[
+              styles.headerText,
+              WATCHLIST_COLUMN_STYLE_BY_KEY[column.key],
+              themed.headerTextThemeStyle,
+            ]}
+            numberOfLines={1}
+          >
+            {column.label}
+          </Text>
+        ))}
+      </View>
+    );
+  }
+);
+WatchlistHeader.displayName = 'WatchlistHeader';
+
+export default WatchlistHeader;

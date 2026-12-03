@@ -4,8 +4,8 @@
 import React, { useMemo } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 
-import { MarketIndexCard, CardType } from '@/components/features/market/components/MarketIndexCard';
-import { InteractiveMarketChart } from '@/components/features/market/components/InteractiveMarketChart';
+import { MarketIndexCard, CardType } from '@/components/market/components/MarketIndexCard';
+import { InteractiveMarketChart } from '@/components/market/components/InteractiveMarketChart';
 import { useAppTheme } from '@/theme/ThemeContext';
 import { MarketAssetItem, findSelectedAsset } from '../homeMarketData';
 
