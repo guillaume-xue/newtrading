@@ -1,82 +1,651 @@
 openapi: 3.0.3
 info:
   title: NewTrading API
-  description: API REST pour la plateforme de simulation et paper trading NewTrading.
   version: 1.0.0
+  description: |
+    API REST de la plateforme de paper trading et d'analyse de marché **NewTrading**.
+    Gère l'authentification JWT, les données de marché (cotations, historiques OHLCV, screener),
+    l'exécution d'ordres simulés avec verrouillage pessimiste et les alertes de prix.
+  contact:
+    name: Équipe NewTrading
 servers:
-  - url: http://localhost:8080/api/v1
-    description: Serveur Local de Développement
-  - url: https://api.staging.newtrading.com/api/v1
-    description: Environnement de Staging
+  - url: http://localhost:8080
+    description: Serveur de développement local (profil dev)
+
+tags:
+  - name: Auth
+    description: Inscription, connexion et génération de jetons JWT
+  - name: Market Data
+    description: Cotations unitaires, historiques journaliers et univers Screener/Heatmap
+  - name: Portfolio & Orders
+    description: Consultation du portefeuille virtuel, P&L, courbe d'équité et passage d'ordres
+  - name: Alerts
+    description: Création, consultation et suppression des alertes de franchissement de prix
 
 components:
   securitySchemes:
-    BearerAuth:
+    bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: Jeton JWT obtenu via POST /auth/login ou POST /auth/register
 
   schemas:
-    OrderRequest:
+    ErrorResponse:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          example: "2026-12-03T09:30:00Z"
+        status:
+          type: integer
+          example: 400
+        error:
+          type: string
+          example: "INSUFFICIENT_FUNDS"
+        message:
+          type: string
+          example: "Solde insuffisant pour exécuter cet achat"
+        path:
+          type: string
+          example: "/api/v1/orders"
+
+    RegisterRequest:
       type: object
       required:
-        - portfolioId
-        - assetCode
-        - direction
-        - quantity
-        - executionPrice
+        - email
+        - password
       properties:
-        portfolioId:
+        email:
+          type: string
+          format: email
+          example: "trader@newtrading.app"
+        password:
+          type: string
+          format: password
+          minLength: 8
+          example: "SecurePass123!"
+
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: "trader@newtrading.app"
+        password:
+          type: string
+          format: password
+          example: "SecurePass123!"
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          example: "eyJhbGciOiJIUzI1NiJ9..."
+        userId:
+          type: string
+          format: uuid
+          example: "69dc9304-8eb7-469d-b779-5759e7132ae2"
+        email:
+          type: string
+          format: email
+          example: "trader@newtrading.app"
+
+    QuoteDto:
+      type: object
+      properties:
+        symbol:
+          type: string
+          example: "AAPL"
+        price:
+          type: number
+          format: decimal
+          example: 230.45
+        change:
+          type: number
+          format: decimal
+          example: 2.15
+        changePercent:
+          type: number
+          format: decimal
+          example: 0.94
+        volume:
+          type: number
+          format: decimal
+          example: 48230100
+        timestamp:
+          type: string
+          format: date-time
+          example: "2026-12-02T00:00:00Z"
+
+    CandleDto:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          example: "2026-12-02T00:00:00Z"
+        open:
+          type: number
+          format: decimal
+          example: 228.30
+        high:
+          type: number
+          format: decimal
+          example: 231.10
+        low:
+          type: number
+          format: decimal
+          example: 227.90
+        close:
+          type: number
+          format: decimal
+          example: 230.45
+        volume:
+          type: number
+          format: decimal
+          example: 48230100
+
+    ScreenerItemDto:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "1"
+        name:
+          type: string
+          example: "APPLE INC."
+        symbol:
+          type: string
+          example: "AAPL"
+        category:
+          type: string
+          enum: [ACTIONS, INDICES, CRYPTO]
+          example: "ACTIONS"
+        currentPrice:
+          type: number
+          format: decimal
+          example: 230.45
+        change:
+          type: number
+          format: decimal
+          example: 2.15
+        changePercent:
+          type: number
+          format: decimal
+          example: 0.94
+        volume:
+          type: number
+          format: decimal
+          example: 48230100
+
+    PlaceOrderRequest:
+      type: object
+      required:
+        - assetCode
+        - orderDirection
+        - quantity
+      properties:
+        assetCode:
+          type: string
+          maxLength: 12
+          example: "AAPL"
+        orderDirection:
+          type: string
+          enum: [BUY, SELL]
+          example: "BUY"
+        quantity:
+          type: number
+          format: decimal
+          minimum: 0.00000001
+          example: 10.0
+
+    TransactionResponse:
+      type: object
+      properties:
+        id:
           type: string
           format: uuid
         assetCode:
           type: string
           example: "AAPL"
-        direction:
+        orderDirection:
           type: string
           enum: [BUY, SELL]
+          example: "BUY"
         quantity:
           type: number
-          format: double
-          example: 10.5
+          format: decimal
+          example: 10.00000000
         executionPrice:
           type: number
-          format: double
-          example: 185.50
+          format: decimal
+          example: 230.45000000
+        totalAmount:
+          type: number
+          format: decimal
+          example: 2304.50000000
+        executedAt:
+          type: string
+          format: date-time
+
+    PositionDto:
+      type: object
+      properties:
+        assetCode:
+          type: string
+          example: "AAPL"
+        category:
+          type: string
+          example: "Actions"
+        quantity:
+          type: number
+          format: decimal
+          example: 10.00000000
+        averagePrice:
+          type: number
+          format: decimal
+          example: 225.00
+        currentPrice:
+          type: number
+          format: decimal
+          example: 230.45
+        valuation:
+          type: number
+          format: decimal
+          example: 2304.50
+        unrealizedPnL:
+          type: number
+          format: decimal
+          example: 54.50
+        unrealizedPnLPercentage:
+          type: number
+          format: decimal
+          example: 2.42
+
+    AllocationDto:
+      type: object
+      properties:
+        category:
+          type: string
+          example: "Actions"
+        amount:
+          type: number
+          format: decimal
+          example: 2304.50
+        percentage:
+          type: number
+          format: decimal
+          example: 23.0
+
+    PnLResponse:
+      type: object
+      properties:
+        portfolioId:
+          type: string
+          format: uuid
+        currentBalance:
+          type: number
+          format: decimal
+          example: 7695.50
+        totalPortfolioValue:
+          type: number
+          format: decimal
+          example: 10000.00
+        totalUnrealizedPnL:
+          type: number
+          format: decimal
+          example: 0.00
+        totalPnLPercentage:
+          type: number
+          format: decimal
+          example: 0.00
+        positions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PositionDto'
+        allocations:
+          type: array
+          items:
+            $ref: '#/components/schemas/AllocationDto'
+
+    EquityPointResponse:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        value:
+          type: number
+          format: decimal
+          example: 10054.50
+
+    CreateAlertRequest:
+      type: object
+      required:
+        - assetCode
+        - targetPrice
+        - triggerCondition
+        - notificationChannel
+      properties:
+        assetCode:
+          type: string
+          maxLength: 12
+          example: "AAPL"
+        targetPrice:
+          type: number
+          format: decimal
+          example: 235.00
+        triggerCondition:
+          type: string
+          enum: [ABOVE, BELOW]
+          example: "ABOVE"
+        notificationChannel:
+          type: string
+          enum: [EMAIL, PUSH, IN_APP]
+          example: "EMAIL"
+
+    AlertDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        assetCode:
+          type: string
+          example: "AAPL"
+        targetPrice:
+          type: number
+          format: decimal
+          example: 235.00
+        triggerCondition:
+          type: string
+          enum: [ABOVE, BELOW]
+          example: "ABOVE"
+        notificationChannel:
+          type: string
+          enum: [EMAIL, PUSH, IN_APP]
+          example: "EMAIL"
+        isTriggered:
+          type: boolean
+          example: false
+        createdAt:
+          type: string
+          format: date-time
 
 paths:
-  /auth/login:
+  /auth/register:
     post:
-      summary: Authentification utilisateur (Local / Google OAuth)
-      tags: [Authentication]
-      responses:
-        '200':
-          description: Connexion réussie, retourne le token JWT.
-
-  /trading/orders:
-    post:
-      summary: Placer un ordre simulé (Paper Trading)
-      tags: [Paper Trading]
-      security:
-        - BearerAuth: []
+      tags: [Auth]
+      summary: Inscription d'un nouvel utilisateur
+      description: Crée un compte utilisateur, provisionne automatiquement un portefeuille virtuel initialisé à 10 000 $ et retourne un jeton JWT.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/OrderRequest'
+              $ref: '#/components/schemas/RegisterRequest'
       responses:
         '201':
-          description: Ordre exécuté avec succès.
+          description: Compte créé avec succès
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
         '400':
-          description: Solde insuffisant ou données invalides.
+          description: Données invalides ou e-mail déjà utilisé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
-  /alerts:
-    get:
-      summary: Lister les alertes de l'utilisateur
-      tags: [Alerts]
-      security:
-        - BearerAuth: []
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Authentification par e-mail et mot de passe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
       responses:
         '200':
-          description: Liste des alertes actives et historiques.
+          description: Authentification réussie
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Identifiants incorrects
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/market/quote/{symbol}:
+    get:
+      tags: [Market Data]
+      summary: Récupère la cotation unitaire d'un actif
+      description: Interroge d'abord le cache Caffeine et PostgreSQL avant tout appel aux API externes (Polygon / Finnhub / Alpha Vantage).
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "AAPL"
+      responses:
+        '200':
+          description: Cotation de l'actif
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuoteDto'
+        '404':
+          description: Symbole introuvable ou donnée indisponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/market/history/{symbol}:
+    get:
+      tags: [Market Data]
+      summary: Récupère l'historique journalier (OHLCV 1D) d'un actif
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "AAPL"
+      responses:
+        '200':
+          description: Liste chronologique des bougies journalières
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CandleDto'
+
+  /api/v1/market/screener:
+    get:
+      tags: [Market Data]
+      summary: Récupère l'univers complet du Screener et de la Heatmap (24 actifs)
+      responses:
+        '200':
+          description: Liste des 24 actifs (Actions, Indices/ETF, Crypto) avec prix et variation journalière
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScreenerItemDto'
+
+  /api/v1/orders:
+    post:
+      tags: [Portfolio & Orders]
+      summary: Exécute un ordre d'achat (BUY) ou de vente (SELL)
+      description: |
+        Utilise un verrou pessimiste (`SELECT ... FOR UPDATE`) sur le portefeuille et exige un cours réel certifié
+        (PostgreSQL à jour ou API externe en direct). Tout repli synthétique est strictement interdit.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaceOrderRequest'
+      responses:
+        '201':
+          description: Ordre exécuté et enregistré
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionResponse'
+        '400':
+          description: Solde insuffisant (`INSUFFICIENT_FUNDS`) ou position insuffisante (`INSUFFICIENT_POSITION`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Cours certifié indisponible (`MARKET_DATA_UNAVAILABLE`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/portfolio/pnl:
+    get:
+      tags: [Portfolio & Orders]
+      summary: Calcule la valorisation, les positions ouvertes, le P&L et l'allocation du portefeuille
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Synthèse complète du portefeuille
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PnLResponse'
+
+  /api/v1/portfolio/transactions:
+    get:
+      tags: [Portfolio & Orders]
+      summary: Historique paginé des transactions simulées
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Page de transactions triées par date décroissante
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  content:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TransactionResponse'
+                  totalElements:
+                    type: integer
+                  totalPages:
+                    type: integer
+                  number:
+                    type: integer
+                  size:
+                    type: integer
+
+  /api/v1/portfolio/equity-history:
+    get:
+      tags: [Portfolio & Orders]
+      summary: Reconstitue la courbe d'équité historique du portefeuille
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Points temporels de valorisation du portefeuille
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EquityPointResponse'
+
+  /api/v1/alerts:
+    get:
+      tags: [Alerts]
+      summary: Liste toutes les alertes de prix de l'utilisateur connecté
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Liste des alertes actives et déclenchées
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AlertDto'
+    post:
+      tags: [Alerts]
+      summary: Crée une nouvelle alerte de franchissement de prix
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAlertRequest'
+      responses:
+        '201':
+          description: Alerte créée
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertDto'
+
+  /api/v1/alerts/{id}:
+    delete:
+      tags: [Alerts]
+      summary: Supprime une alerte appartenant à l'utilisateur connecté
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Alerte supprimée avec succès
+        '404':
+          description: Alerte introuvable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
