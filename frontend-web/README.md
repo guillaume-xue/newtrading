@@ -1,36 +1,74 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# NewTrading — Frontend Web (`frontend-web`)
 
-## Getting Started
+Application Web de la plateforme **NewTrading**, construite avec **Next.js**, **React Native Web**, **TypeScript** et un système de **Design Tokens** synchronisé depuis Figma.
 
-First, run the development server:
+---
+
+## Stack technique
+
+* **Framework & UI** : Next.js (App Router), React, React Native Web, TypeScript.
+* **Design System & Thèmes** : Design Tokens exportés depuis Figma (`tokens/primitives.json`, `tokens/light.json`, `tokens/dark.json`) compilés via `build-tokens.mjs` vers `src/theme/generated/`.
+* **Gestion d'état** : Zustand (`src/store/`).
+* **Communication Backend** :
+  * REST API (`src/lib/api/`) avec authentification JWT (`Bearer`).
+  * Streaming temps réel WebSocket / STOMP (`@stomp/stompjs` via `src/hooks/useMarketStream.ts`).
+* **Mocking & Développement isolé** : Mock Service Worker (`src/mocks/`).
+
+---
+
+## Structure du projet
+
+```text
+frontend-web/
+├── app/                   # Routes Next.js (/, /trade, /screener, /user, /login, /signup, /playground)
+├── tokens/                # Tokens JSON exportés depuis Figma (primitives, light, dark)
+├── build-tokens.mjs       # Générateur des tokens TypeScript
+└── src/
+    ├── components/        # Composants UI atomiques et métiers (auth, market, portfolio, tables, ui)
+    ├── context/           # Contextes React (ThemeContext)
+    ├── hooks/             # Hooks personnalisés (useMarketStream, etc.)
+    ├── lib/api/           # Clients HTTP typés vers le backend Spring Boot
+    ├── mocks/             # Handlers MSW pour le développement sans backend
+    ├── store/             # Stores Zustand (session, portefeuille, préférences)
+    └── theme/generated/   # Fichiers TypeScript générés (ne pas éditer manuellement)
+```
+
+---
+
+## Démarrage rapide
+
+### 1. Installer les dépendances
+
+```bash
+npm install
+```
+
+### 2. Configurer l'environnement local
+
+Créer un fichier `.env.local` à la racine de `frontend-web/` :
+
+```env
+NEXT_PUBLIC_API_URL=http://localhost:8080
+NEXT_PUBLIC_WS_URL=ws://localhost:8080/ws
+```
+
+### 3. Lancer le serveur de développement
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+* **Application Web** : `http://localhost:3000`
+* **Bac à sable Design System** : `http://localhost:3000/playground`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Scripts disponibles
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Commande | Description |
+| :--- | :--- |
+| `npm run dev` | Démarre le serveur de développement Next.js. |
+| `npm run build` | Compile l'application pour la production. |
+| `npm run start` | Démarre le serveur Next.js compilé. |
+| `npm run lint` | Vérifie la qualité du code avec ESLint. |
+| `node build-tokens.mjs` | Régénère `src/theme/generated/{primitives,light,dark}.ts` depuis `tokens/*.json`. |
