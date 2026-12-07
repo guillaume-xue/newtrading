@@ -127,7 +127,7 @@ public class AlphaVantageStockApiClient implements StockApiClient {
             }
 
             List<CandleDto> candles = new ArrayList<>();
-            Iterator> fields = timeSeries.fields();
+            Iterator<Map.Entry<String, JsonNode>> fields = timeSeries.fields();
             while (fields.hasNext()) {
                 Map.Entry<String, JsonNode> entry = fields.next();
                 LocalDate date = LocalDate.parse(entry.getKey());
