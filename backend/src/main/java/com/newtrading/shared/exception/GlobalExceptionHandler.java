@@ -16,9 +16,19 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * Gestionnaire global des exceptions REST interceptant les erreurs applicatives, de validation,
+ * de résilience et de sécurité pour les formater sous forme de réponses RFC 7807 ({@link ProblemDetail}).
+ */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    /**
+     * Formate une {@link BusinessException} selon son statut HTTP et son code d'erreur métier.
+     *
+     * @param ex exception métier levée durant le traitement
+     * @return un {@link ProblemDetail} décrivant l'erreur métier
+     */
     @ExceptionHandler(BusinessException.class)
     public ProblemDetail handleBusinessException(BusinessException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
@@ -29,6 +39,12 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    /**
+     * Intercepte le dépassement du limiteur de débit Resilience4j et retourne une réponse {@code 429 Too Many Requests}.
+     *
+     * @param ex exception déclenchée lorsque la requête n'est pas autorisée par le rate limiter
+     * @return un {@link ProblemDetail} de type {@code RATE_LIMIT_EXCEEDED}
+     */
     @ExceptionHandler(RequestNotPermitted.class)
     public ProblemDetail handleRateLimitException(RequestNotPermitted ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
@@ -42,6 +58,12 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    /**
+     * Intercepte l'ouverture d'un coupe-circuit (Circuit Breaker) Resilience4j et retourne {@code 503 Service Unavailable}.
+     *
+     * @param ex exception levée lorsqu'un appel est bloqué par un circuit ouvert
+     * @return un {@link ProblemDetail} de type {@code CIRCUIT_BREAKER_OPEN}
+     */
     @ExceptionHandler(CallNotPermittedException.class)
     public ProblemDetail handleCircuitBreakerException(CallNotPermittedException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
@@ -55,6 +77,13 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    /**
+     * Intercepte les erreurs de validation Bean Validation sur les corps de requête ({@code 400 Bad Request})
+     * et agrège les messages d'erreur par champ.
+     *
+     * @param ex exception de validation des arguments de méthode
+     * @return un {@link ProblemDetail} contenant la map des erreurs par champ
+     */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ProblemDetail handleValidationException(MethodArgumentNotValidException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Données de formulaire invalides");
@@ -71,6 +100,12 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    /**
+     * Intercepte les échecs d'authentification Spring Security et retourne une réponse {@code 401 Unauthorized}.
+     *
+     * @param ex exception d'authentification
+     * @return un {@link ProblemDetail} de type {@code UNAUTHORIZED}
+     */
     @ExceptionHandler(AuthenticationException.class)
     public ProblemDetail handleAuthenticationException(AuthenticationException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
@@ -81,6 +116,12 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    /**
+     * Intercepte les refus d'autorisation (accès interdit) et retourne une réponse {@code 403 Forbidden}.
+     *
+     * @param ex exception d'accès refusé
+     * @return un {@link ProblemDetail} de type {@code FORBIDDEN}
+     */
     @ExceptionHandler(AccessDeniedException.class)
     public ProblemDetail handleAccessDeniedException(AccessDeniedException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Accès interdit");
@@ -91,6 +132,13 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    /**
+     * Filet de sécurité capturant toute exception non gérée spécifiquement et retournant
+     * une réponse générique {@code 500 Internal Server Error}.
+     *
+     * @param ex exception inattendue levée lors du traitement d'une requête
+     * @return un {@link ProblemDetail} de type {@code INTERNAL_SERVER_ERROR}
+     */
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleGenericException(Exception ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Une erreur inattendue est survenue");

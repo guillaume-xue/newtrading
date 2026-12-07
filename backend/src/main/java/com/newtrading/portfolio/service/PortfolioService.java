@@ -25,6 +25,10 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.*;
 
+/**
+ * Service métier assurant la consultation du portefeuille virtuel, l'historique des transactions,
+ * le calcul du PnL latent, la répartition par catégorie d'actif et la reconstitution de la courbe d'équité.
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -34,18 +38,40 @@ public class PortfolioService {
     private final SimulatedTransactionRepository transactionRepository;
     private final MarketDataCacheService marketDataCacheService;
 
+    /**
+     * Récupère le portefeuille virtuel associé à l'identifiant d'utilisateur spécifié.
+     *
+     * @param userId identifiant unique de l'utilisateur
+     * @return le {@link VirtualPortfolio} correspondant
+     * @throws BusinessException avec le statut {@link HttpStatus#NOT_FOUND} ({@code PORTFOLIO_NOT_FOUND})
+     *                           si aucun portefeuille n'existe pour cet utilisateur
+     */
     @Transactional(readOnly = true)
     public VirtualPortfolio getPortfolioByUserId(UUID userId) {
         return portfolioRepository.findByUserId(userId)
                 .orElseThrow(() -> new BusinessException("Portefeuille introuvable pour cet utilisateur", HttpStatus.NOT_FOUND, "PORTFOLIO_NOT_FOUND"));
     }
 
+    /**
+     * Récupère l'historique paginé des transactions simulées d'un utilisateur, trié par date d'exécution décroissante.
+     *
+     * @param userId   identifiant unique de l'utilisateur
+     * @param pageable paramètres de pagination et de tri
+     * @return une page de {@link SimulatedTransaction}
+     */
     @Transactional(readOnly = true)
     public Page<SimulatedTransaction> getTransactionHistory(UUID userId, Pageable pageable) {
         VirtualPortfolio portfolio = getPortfolioByUserId(userId);
         return transactionRepository.findByPortfolioIdOrderByExecutedAtDesc(portfolio.getId(), pageable);
     }
 
+    /**
+     * Calcule la valorisation globale du portefeuille virtuel, le détail des positions actives
+     * (PRU, valorisation, PnL latent en valeur et en pourcentage) ainsi que la répartition par catégorie.
+     *
+     * @param userId identifiant unique de l'utilisateur
+     * @return un objet {@link PnLResponse} consolidant l'état financier du portefeuille
+     */
     @Transactional(readOnly = true)
     public PnLResponse calculatePnL(UUID userId) {
         VirtualPortfolio portfolio = getPortfolioByUserId(userId);
@@ -141,6 +167,9 @@ public class PortfolioService {
 
     /**
      * Reconstitue la courbe d'équité historique à chaque transaction enregistrée en base.
+     *
+     * @param userId identifiant unique de l'utilisateur
+     * @return la liste ordonnée des points {@link EquityPointResponse} retraçant l'évolution de la valeur du portefeuille
      */
     @Transactional(readOnly = true)
     public List<EquityPointResponse> getPortfolioEquityHistory(UUID userId) {
@@ -211,6 +240,13 @@ public class PortfolioService {
         return points;
     }
 
+    /**
+     * Détermine la catégorie fonctionnelle d'un actif ({@code "Crypto"}, {@code "ETF"} ou {@code "Actions"})
+     * à partir de son symbole.
+     *
+     * @param symbol symbole de l'actif
+     * @return le libellé de catégorie associé
+     */
     private String determineCategory(String symbol) {
         String s = symbol.toUpperCase();
         if (s.endsWith("USDT") || s.startsWith("BTC") || s.startsWith("ETH") || s.startsWith("SOL") || s.startsWith("BNB")) {

@@ -27,6 +27,15 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Implémentation de {@link StockApiClient} interrogeant l'API Polygon.io avec protection Resilience4j.
+ * <p>
+ * Activée lorsque {@code application.marketdata.provider} vaut {@code "polygon"}.
+ * Normalise les symboles (notamment les paires crypto vers le format {@code X:...} de Polygon),
+ * applique des politiques de {@link RateLimiter} et de {@link CircuitBreaker} avec méthodes de repli
+ * ({@code fallback}) retournant {@code null} afin de laisser la couche cache/stockage gérer la dégradation.
+ * </p>
+ */
 @Slf4j
 @Component
 @ConditionalOnProperty(name = "application.marketdata.provider", havingValue = "polygon")
@@ -36,6 +45,15 @@ public class PolygonStockApiClient implements StockApiClient {
     private final ObjectMapper objectMapper;
     private final String apiKey;
 
+    /**
+     * Initialise le client HTTP Polygon avec gestion des erreurs HTTP et délais de connexion/lecture.
+     *
+     * @param baseUrl        URL de base de l'API Polygon (par défaut {@code https://api.polygon.io})
+     * @param apiKey         clé API Polygon
+     * @param connectTimeout délai maximum de connexion en millisecondes
+     * @param readTimeout    délai maximum de lecture en millisecondes
+     * @param objectMapper   mapper Jackson pour l'analyse des réponses JSON
+     */
     public PolygonStockApiClient(
             @Value("${application.marketdata.polygon.base-url:https://api.polygon.io}") String baseUrl,
             @Value("${application.marketdata.polygon.api-key}") String apiKey,
@@ -70,6 +88,12 @@ public class PolygonStockApiClient implements StockApiClient {
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * Normalise un symbole d'actif brut vers le format attendu par Polygon (ex. {@code BTCUSDT} -> {@code X:BTCUSD}).
+     *
+     * @param raw symbole brut fourni par l'appelant
+     * @return le symbole normalisé en majuscules
+     */
     private String normalizeTicker(String raw) {
         String clean = raw.trim().toUpperCase();
         // Gestion des paires Crypto pour Polygon (ex: BTCUSDT -> X:BTCUSD)
@@ -82,6 +106,12 @@ public class PolygonStockApiClient implements StockApiClient {
         return clean;
     }
 
+    /**
+     * Récupère l'historique des agrégats journaliers sur un an (jusqu'à la veille en UTC) pour le symbole donné.
+     *
+     * @param symbol symbole de l'actif demandé
+     * @return la liste des bougies {@link CandleDto}, ou {@code null} en cas de repli (limitation/erreur)
+     */
     @Override
     @RateLimiter(name = "polygonApi", fallbackMethod = "fetchDailyHistoryFallback")
     @CircuitBreaker(name = "polygonApi", fallbackMethod = "fetchDailyHistoryFallback")
@@ -110,6 +140,12 @@ public class PolygonStockApiClient implements StockApiClient {
         return parseCandles(response, symbol);
     }
 
+    /**
+     * Récupère la dernière clôture consolidée ({@code /prev}) pour un symbole donné.
+     *
+     * @param symbol symbole de l'actif demandé
+     * @return la cotation {@link QuoteDto}, ou {@code null} en cas de repli (limitation/erreur)
+     */
     @Override
     @RateLimiter(name = "polygonApi", fallbackMethod = "fetchQuoteFallback")
     @CircuitBreaker(name = "polygonApi", fallbackMethod = "fetchQuoteFallback")
@@ -132,26 +168,61 @@ public class PolygonStockApiClient implements StockApiClient {
 
     // --- Fallbacks Resilience4j ---
 
+    /**
+     * Méthode de repli invoquée lorsque le {@link RateLimiter} bloque l'appel historique pour un symbole.
+     *
+     * @param symbol symbole demandé
+     * @param ex     exception indiquant que la requête n'a pas été autorisée
+     * @return {@code null} pour signaler l'indisponibilité temporaire du flux externe
+     */
     public List<CandleDto> fetchDailyHistoryFallback(String symbol, RequestNotPermitted ex) {
         log.warn("RateLimiter Polygon déclenché pour {} (History) : quota dépassé", symbol);
         return null;
     }
 
+    /**
+     * Méthode de repli invoquée en cas d'exception ou d'ouverture du {@link CircuitBreaker} sur l'historique.
+     *
+     * @param symbol symbole demandé
+     * @param ex     exception levée lors de l'appel
+     * @return {@code null} pour signaler l'échec de récupération externe
+     */
     public List<CandleDto> fetchDailyHistoryFallback(String symbol, Throwable ex) {
         log.warn("Échec appel Polygon pour {} (History) : {}", symbol, ex.getMessage());
         return null;
     }
 
+    /**
+     * Méthode de repli invoquée lorsque le {@link RateLimiter} bloque l'appel de cotation pour un symbole.
+     *
+     * @param symbol symbole demandé
+     * @param ex     exception indiquant que la requête n'a pas été autorisée
+     * @return {@code null} pour signaler l'indisponibilité temporaire du flux externe
+     */
     public QuoteDto fetchQuoteFallback(String symbol, RequestNotPermitted ex) {
         log.warn("RateLimiter Polygon déclenché pour {} (Quote) : quota dépassé", symbol);
         return null;
     }
 
+    /**
+     * Méthode de repli invoquée en cas d'exception ou d'ouverture du {@link CircuitBreaker} sur la cotation.
+     *
+     * @param symbol symbole demandé
+     * @param ex     exception levée lors de l'appel
+     * @return {@code null} pour signaler l'échec de récupération externe
+     */
     public QuoteDto fetchQuoteFallback(String symbol, Throwable ex) {
         log.warn("Échec appel Polygon pour {} (Quote) : {}", symbol, ex.getMessage());
         return null;
     }
 
+    /**
+     * Parse le tableau {@code results} des agrégats Polygon en liste de {@link CandleDto}.
+     *
+     * @param json   réponse JSON brute Polygon
+     * @param symbol symbole d'origine
+     * @return la liste des bougies parsées, ou {@code null} si aucun résultat ou en cas d'erreur de parsing
+     */
     private List<CandleDto> parseCandles(String json, String symbol) {
         try {
             JsonNode root = objectMapper.readTree(json);
@@ -180,6 +251,14 @@ public class PolygonStockApiClient implements StockApiClient {
         }
     }
 
+    /**
+     * Parse le premier élément de {@code results} de l'endpoint {@code /prev} en {@link QuoteDto},
+     * en calculant la variation absolue et en pourcentage par rapport à l'ouverture.
+     *
+     * @param json   réponse JSON brute Polygon
+     * @param symbol symbole d'origine
+     * @return la cotation {@link QuoteDto}, ou {@code null} si absente ou invalide
+     */
     private QuoteDto parsePreviousCloseQuote(String json, String symbol) {
         try {
             JsonNode root = objectMapper.readTree(json);

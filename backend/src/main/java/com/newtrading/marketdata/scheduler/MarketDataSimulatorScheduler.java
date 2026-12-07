@@ -15,6 +15,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * Planificateur simulant des variations de prix périodiques et les diffusant via {@link PriceBroadcasterService}.
+ * <p>
+ * Actif uniquement lorsque {@code application.marketdata.simulator.enabled} est explicitement défini à {@code true}.
+ * </p>
+ */
 @Slf4j
 @Component
 @ConditionalOnProperty(
@@ -26,16 +32,26 @@ public class MarketDataSimulatorScheduler {
 
     private final PriceBroadcasterService priceBroadcasterService;
 
+    /** Cours simulés courants maintenus en mémoire par symbole. */
     private final Map<String, BigDecimal> currentPrices = new ConcurrentHashMap<>(Map.of(
             "AAPL", new BigDecimal("185.50"),
             "NVDA", new BigDecimal("128.20"),
             "MSFT", new BigDecimal("445.10")
     ));
 
+    /**
+     * Initialise le simulateur de cotations avec le service de diffusion.
+     *
+     * @param priceBroadcasterService service chargé de diffuser les mises à jour de prix
+     */
     public MarketDataSimulatorScheduler(PriceBroadcasterService priceBroadcasterService) {
         this.priceBroadcasterService = priceBroadcasterService;
     }
 
+    /**
+     * Génère et diffuse périodiquement (toutes les 5 minutes) un tick simulé pour chaque actif suivi,
+     * avec une variation aléatoire comprise entre -0,5 % et +0,5 %.
+     */
     @Scheduled(fixedRate = 5, timeUnit = TimeUnit.MINUTES)
     public void simulatePriceTicks() {
         currentPrices.forEach((symbol, price) -> {

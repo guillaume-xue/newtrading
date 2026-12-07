@@ -20,6 +20,14 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Implémentation de {@link StockApiClient} interrogeant l'API externe Finnhub.
+ * <p>
+ * Activée lorsque {@code application.marketdata.provider} vaut {@code "finnhub"}.
+ * Traduit les statuts HTTP {@code 4xx}/{@code 5xx} en {@link BusinessException} et convertit les séries
+ * de bougies et cotations Finnhub vers le modèle interne de l'application.
+ * </p>
+ */
 @Component
 @ConditionalOnProperty(name = "application.marketdata.provider", havingValue = "finnhub")
 public class FinnhubStockApiClient implements StockApiClient {
@@ -28,6 +36,15 @@ public class FinnhubStockApiClient implements StockApiClient {
     private final ObjectMapper objectMapper;
     private final String apiKey;
 
+    /**
+     * Initialise le client HTTP Finnhub avec gestionnaire d'erreurs HTTP et timeouts configurés.
+     *
+     * @param baseUrl        URL de base de l'API Finnhub
+     * @param apiKey         jeton d'authentification Finnhub
+     * @param connectTimeout délai maximum de connexion en millisecondes
+     * @param readTimeout    délai maximum de lecture en millisecondes
+     * @param objectMapper   mapper Jackson utilisé pour le décodage JSON
+     */
     public FinnhubStockApiClient(
             @Value("${application.marketdata.finnhub.base-url}") String baseUrl,
             @Value("${application.marketdata.finnhub.api-key}") String apiKey,
@@ -59,6 +76,12 @@ public class FinnhubStockApiClient implements StockApiClient {
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * Récupère l'historique des bougies journalières sur les 365 derniers jours pour un symbole donné.
+     *
+     * @param symbol symbole boursier de l'actif
+     * @return la liste des bougies {@link CandleDto} retournées par Finnhub
+     */
     @Override
     public List<CandleDto> fetchDailyHistory(String symbol) {
         long to = Instant.now().getEpochSecond();
@@ -79,6 +102,12 @@ public class FinnhubStockApiClient implements StockApiClient {
         return parseCandles(response, symbol);
     }
 
+    /**
+     * Récupère la cotation instantanée ({@code /quote}) d'un actif sur Finnhub.
+     *
+     * @param symbol symbole boursier de l'actif
+     * @return la cotation {@link QuoteDto} correspondante
+     */
     @Override
     public QuoteDto fetchQuote(String symbol) {
         String response = restClient.get()
@@ -93,6 +122,13 @@ public class FinnhubStockApiClient implements StockApiClient {
         return parseQuote(response, symbol);
     }
 
+    /**
+     * Transforme la réponse JSON de bougies Finnhub ({@code t, o, h, l, c, v}) en liste de {@link CandleDto}.
+     *
+     * @param json   réponse JSON brute
+     * @param symbol symbole demandé
+     * @return la liste des bougies parsées
+     */
     private List<CandleDto> parseCandles(String json, String symbol) {
         try {
             JsonNode root = objectMapper.readTree(json);
@@ -130,6 +166,13 @@ public class FinnhubStockApiClient implements StockApiClient {
         }
     }
 
+    /**
+     * Transforme la réponse JSON de cotation Finnhub en {@link QuoteDto}.
+     *
+     * @param json   réponse JSON brute
+     * @param symbol symbole demandé
+     * @return l'objet {@link QuoteDto} correspondant
+     */
     private QuoteDto parseQuote(String json, String symbol) {
         try {
             JsonNode root = objectMapper.readTree(json);

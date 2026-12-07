@@ -18,6 +18,14 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.*;
 
+/**
+ * Implémentation de {@link StockApiClient} interrogeant l'API externe Alpha Vantage.
+ * <p>
+ * Activée lorsque la propriété {@code application.marketdata.provider} vaut {@code "alpha-vantage"}
+ * (ou par défaut si absente). Gère la récupération de l'historique journalier et des cotations,
+ * ainsi que la détection des erreurs fonctionnelles ou de quotas retournées dans le JSON.
+ * </p>
+ */
 @Component
 @ConditionalOnProperty(name = "application.marketdata.provider", havingValue = "alpha-vantage", matchIfMissing = true)
 public class AlphaVantageStockApiClient implements StockApiClient {
@@ -26,6 +34,15 @@ public class AlphaVantageStockApiClient implements StockApiClient {
     private final ObjectMapper objectMapper;
     private final String apiKey;
 
+    /**
+     * Initialise le client HTTP Alpha Vantage avec les paramètres de connexion, de timeout et de clé API.
+     *
+     * @param baseUrl        URL de base de l'API Alpha Vantage
+     * @param apiKey         clé d'authentification API
+     * @param connectTimeout délai maximum d'établissement de connexion en millisecondes
+     * @param readTimeout    délai maximum de lecture de réponse en millisecondes
+     * @param objectMapper   mapper Jackson utilisé pour analyser les réponses JSON
+     */
     public AlphaVantageStockApiClient(
             @Value("${application.marketdata.alpha-vantage.base-url}") String baseUrl,
             @Value("${application.marketdata.alpha-vantage.api-key}") String apiKey,
@@ -45,6 +62,14 @@ public class AlphaVantageStockApiClient implements StockApiClient {
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * Récupère l'historique complet des bougies journalières ({@code TIME_SERIES_DAILY}) pour un symbole donné.
+     *
+     * @param symbol symbole de l'actif financier (ex. {@code AAPL}, {@code MSFT})
+     * @return la liste chronologique des {@link CandleDto} triée du plus ancien au plus récent
+     * @throws BusinessException si le quota est atteint, le symbole est invalide, les données sont introuvables
+     *                           ou le parsing échoue
+     */
     @Override
     public List<CandleDto> fetchDailyHistory(String symbol) {
         String response = restClient.get()
@@ -61,6 +86,14 @@ public class AlphaVantageStockApiClient implements StockApiClient {
         return parseDailyTimeSeries(response, symbol);
     }
 
+    /**
+     * Récupère la cotation courante ({@code GLOBAL_QUOTE}) pour un symbole boursier donné.
+     *
+     * @param symbol symbole de l'actif financier
+     * @return la cotation {@link QuoteDto} associée au symbole
+     * @throws BusinessException si le quota est atteint, le symbole est invalide, la cotation est introuvable
+     *                           ou le parsing échoue
+     */
     @Override
     public QuoteDto fetchQuote(String symbol) {
         String response = restClient.get()
@@ -76,6 +109,13 @@ public class AlphaVantageStockApiClient implements StockApiClient {
         return parseGlobalQuote(response, symbol);
     }
 
+    /**
+     * Parse le bloc {@code Time Series (Daily)} de la réponse JSON Alpha Vantage en liste de bougies.
+     *
+     * @param json   réponse JSON brute retournée par l'API
+     * @param symbol symbole demandé, utilisé pour les messages d'erreur
+     * @return la liste ordonnée des bougies journalières
+     */
     private List<CandleDto> parseDailyTimeSeries(String json, String symbol) {
         try {
             JsonNode root = objectMapper.readTree(json);
@@ -111,6 +151,13 @@ public class AlphaVantageStockApiClient implements StockApiClient {
         }
     }
 
+    /**
+     * Parse le bloc {@code Global Quote} de la réponse JSON Alpha Vantage en {@link QuoteDto}.
+     *
+     * @param json   réponse JSON brute retournée par l'API
+     * @param symbol symbole demandé
+     * @return l'objet {@link QuoteDto} construit à partir des champs de cotation
+     */
     private QuoteDto parseGlobalQuote(String json, String symbol) {
         try {
             JsonNode root = objectMapper.readTree(json);
@@ -136,6 +183,11 @@ public class AlphaVantageStockApiClient implements StockApiClient {
         }
     }
 
+    /**
+     * Vérifie la présence de messages d'erreur, de limitation de débit ou d'information dans la réponse Alpha Vantage.
+     *
+     * @param root nœud racine JSON de la réponse
+     */
     private void checkApiErrors(JsonNode root) {
         if (root.has("Note") || root.has("Information")) {
             throw new BusinessException("Quota d'appels Alpha Vantage atteint", HttpStatus.TOO_MANY_REQUESTS);
