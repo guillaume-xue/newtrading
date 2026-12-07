@@ -17,6 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 
+/**
+ * Service métier gérant l'inscription locale, l'authentification et l'initialisation
+ * du portefeuille virtuel associé à chaque nouvel utilisateur.
+ */
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -26,8 +30,17 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
 
+    /** Solde virtuel initial attribué automatiquement lors de la création d'un compte. */
     private static final BigDecimal INITIAL_BALANCE = new BigDecimal("100000.00000000");
 
+    /**
+     * Crée un compte utilisateur local, initialise son portefeuille virtuel dans une transaction
+     * atomique et génère un jeton JWT.
+     *
+     * @param request données d'inscription de l'utilisateur
+     * @return une instance de {@link AuthResponse} contenant le jeton JWT et les informations du compte
+     * @throws BusinessException avec le statut {@link HttpStatus#CONFLICT} si l'e-mail est déjà enregistré
+     */
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         String normalizedEmail = request.email().toLowerCase().trim();
@@ -53,6 +66,13 @@ public class AuthService {
         return new AuthResponse(token, user.getId(), user.getEmail());
     }
 
+    /**
+     * Vérifie les identifiants d'un utilisateur local et émet un jeton JWT en cas de succès.
+     *
+     * @param request identifiants de connexion (e-mail et mot de passe)
+     * @return une instance de {@link AuthResponse} contenant le jeton JWT et les informations du compte
+     * @throws BusinessException avec le statut {@link HttpStatus#UNAUTHORIZED} si l'e-mail ou le mot de passe est invalide
+     */
     @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request) {
         User user = userRepository.findByEmail(request.email().toLowerCase().trim())

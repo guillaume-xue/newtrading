@@ -28,6 +28,14 @@ import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
+/**
+ * Service hybride de cache mémoire, de persistance PostgreSQL et d'accès aux données de marché.
+ * <p>
+ * Applique une stratégie *read-through* / *cache-aside* avec la base PostgreSQL afin de limiter
+ * les appels aux fournisseurs externes, réduire la latence et garantir l'intégrité des prix
+ * utilisés lors de l'exécution d'ordres simulés (*paper trading*).
+ * </p>
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -36,9 +44,11 @@ public class MarketDataCacheService {
     private final StockApiClient stockApiClient;
     private final MarketCandleRepository candleRepository;
 
+    /** Indique si la génération de données de repli en mémoire est autorisée lorsque la base est vide et l'API indisponible. */
     @Value("${application.marketdata.fallback.enabled:false}")
     private boolean fallbackEnabled;
 
+    /** Univers de référence des actifs (actions, indices/ETFs et cryptomonnaies) affiché dans le screener. */
     private static final List<ScreenerItemDto> SCREENER_UNIVERSE = List.of(
             // --- TOP 10 ACTIONS ---
             ScreenerItemDto.builder().id("1").name("APPLE INC.").symbol("AAPL").category("ACTIONS").build(),
@@ -72,11 +82,16 @@ public class MarketDataCacheService {
     );
 
     /**
-     * Récupère l'historique complet pour le graphique :
-     * 1. Vérifie si la base PostgreSQL est à jour (bougie de la dernière séance présente).
-     * 2. Si OUI : sert UNIQUEMENT la base de données (zéro appel API externe).
-     * 3. Si NON ou VIDE : interroge le fournisseur distant, synchronise PostgreSQL et renvoie les données.
-     * 4. Si l'API échoue, renvoie les anciennes données en base ou un repli uniquement si autorisé.
+     * Récupère l'historique journalier complet ({@code 1D}) d'un actif pour l'affichage graphique.
+     * <p>
+     * Privilégie la base PostgreSQL dès lors que la dernière bougie enregistrée couvre la dernière
+     * séance clôturée attendue, évitant ainsi tout appel externe inutile. Si les données sont
+     * absentes ou obsolètes, interroge le {@link StockApiClient}, synchronise la base et applique les
+     * mécanismes de repli configurés en cas d'indisponibilité externe.
+     * </p>
+     *
+     * @param symbol symbole de l'actif financier (insensible à la casse)
+     * @return la liste ordonnée chronologiquement des bougies {@link CandleDto}
      */
     public List<CandleDto> getDailyHistory(String symbol) {
         String cleanSymbol = symbol.toUpperCase().trim();
@@ -134,8 +149,14 @@ public class MarketDataCacheService {
     }
 
     /**
-     * Cotation pour l'affichage unitaire UI :
-     * Priorise la base locale si elle est à jour avant d'envisager un appel réseau.
+     * Récupère une cotation unitaire pour l'interface utilisateur avec mise en cache dans {@code stockQuote}.
+     * <p>
+     * Vérifie d'abord la fraîcheur de la dernière bougie journalière en base PostgreSQL, interroge
+     * l'API distante si nécessaire, puis retombe sur l'historique en base ou un repli optionnel.
+     * </p>
+     *
+     * @param symbol symbole de l'actif demandé
+     * @return la cotation {@link QuoteDto} associée, ou {@code null} si aucune donnée n'est disponible et que le repli est désactivé
      */
     @Cacheable(value = "stockQuote", key = "#symbol.toUpperCase()", sync = true)
     public QuoteDto getQuote(String symbol) {
@@ -211,9 +232,10 @@ public class MarketDataCacheService {
     }
 
     /**
-     * Alimentation du Screener et de la Heatmap :
-     * Lit directement la base de données PostgreSQL sans faire 24 requêtes HTTP externes en boucle.
-     * Calcule la vraie variation du jour de cotation.
+     * Agrège les données de marché des actifs de {@link #SCREENER_UNIVERSE} depuis PostgreSQL
+     * et met le résultat en cache sous la clé {@code SCREENER_LIST}.
+     *
+     * @return la liste des {@link ScreenerItemDto} enrichie des derniers cours et variations
      */
     @Cacheable(value = "stockQuote", key = "'SCREENER_LIST'", sync = true)
     public List<ScreenerItemDto> getScreenerData() {
@@ -267,11 +289,17 @@ public class MarketDataCacheService {
     }
 
     /**
-     * RÈGLE STRICTE PAPER TRADING (ANTI-TRICHE) :
-     * 1. Si la base PostgreSQL est à jour, utilise le prix de clôture certifié en base (ZÉRO appel API).
-     * 2. Si la base est obsolète ou vide, tente l'API distante en direct.
-     * 3. Si l'API échoue, utilise la dernière bougie en base si elle existe.
-     * 4. Interdit formellement toute donnée simulée / mockée.
+     * Fournit un cours certifié (non simulé) pour l'exécution d'un ordre de *paper trading*.
+     * <p>
+     * Applique une règle anti-triche stricte : utilise la clôture à jour en base si disponible,
+     * interroge sinon l'API distante ou se rabat sur la dernière bougie enregistrée en base,
+     * et lève une {@link BusinessException} si aucune donnée réelle n'est accessible.
+     * </p>
+     *
+     * @param symbol symbole de l'actif sur lequel l'ordre est exécuté
+     * @return une cotation {@link QuoteDto} certifiée exploitable pour la valorisation de l'ordre
+     * @throws BusinessException avec le statut {@link HttpStatus#SERVICE_UNAVAILABLE} ({@code MARKET_DATA_UNAVAILABLE})
+     *                           si aucun cours réel n'est disponible
      */
     public QuoteDto getCertifiedQuoteForExecution(String symbol) {
         String cleanSymbol = symbol.toUpperCase().trim();
@@ -333,8 +361,10 @@ public class MarketDataCacheService {
     }
 
     /**
-     * Détermine la date de la dernière séance boursière clôturée.
-     * Gère les week-ends (le week-end ou le lundi, la dernière séance correspond au vendredi).
+     * Calcule l'horodatage UTC de référence de la dernière séance clôturée attendue,
+     * en ramenant le samedi ou le dimanche au vendredi précédent.
+     *
+     * @return l'instant UTC correspondant à la dernière journée de cotation attendue
      */
     private Instant getExpectedPreviousTradingDayClose() {
         LocalDate date = LocalDate.now(ZoneOffset.UTC).minusDays(1);
@@ -348,6 +378,17 @@ public class MarketDataCacheService {
         return date.atStartOfDay(ZoneOffset.UTC).toInstant();
     }
 
+    /**
+     * Persiste les bougies absentes en base PostgreSQL pour un actif et une unité de temps donnés.
+     * <p>
+     * Ignore les horodatages déjà présents afin de respecter l'unicité {@code uq_market_candles_record}
+     * et traite les erreurs d'écriture de manière non bloquante.
+     * </p>
+     *
+     * @param assetCode symbole de l'actif
+     * @param timeframe unité de temps (ex. {@code "1D"})
+     * @param dtos      liste des bougies récupérées
+     */
     private void persistCandles(String assetCode, String timeframe, List<CandleDto> dtos) {
         if (dtos == null || dtos.isEmpty()) {
             return;
@@ -384,6 +425,12 @@ public class MarketDataCacheService {
         }
     }
 
+    /**
+     * Génère une série temporaire de 61 bougies journalières simulées en mémoire pour un symbole donné.
+     *
+     * @param symbol symbole de l'actif
+     * @return une liste de bougies {@link CandleDto} générées en repli
+     */
     private List<CandleDto> generateFallbackCandles(String symbol) {
         List<CandleDto> list = new ArrayList<>();
         Instant now = Instant.now().truncatedTo(ChronoUnit.DAYS);
@@ -439,6 +486,12 @@ public class MarketDataCacheService {
         return list;
     }
 
+    /**
+     * Génère une cotation de repli en mémoire à partir d'un prix de référence par symbole.
+     *
+     * @param symbol symbole de l'actif
+     * @return une cotation {@link QuoteDto} de repli
+     */
     private QuoteDto generateFallbackQuote(String symbol) {
         BigDecimal price = switch (symbol) {
             case "BTCUSDT" -> new BigDecimal("65000.00");
@@ -478,6 +531,12 @@ public class MarketDataCacheService {
                 .build();
     }
 
+    /**
+     * Convertit une entité {@link MarketCandle} en {@link CandleDto}.
+     *
+     * @param c entité bougie persistée en base
+     * @return le DTO {@link CandleDto} correspondant
+     */
     private CandleDto toCandleDto(MarketCandle c) {
         return CandleDto.builder()
                 .timestamp(c.getOpenTime())

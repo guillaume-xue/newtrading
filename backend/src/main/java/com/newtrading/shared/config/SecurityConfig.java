@@ -20,6 +20,10 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
 
+/**
+ * Configuration centrale de la sécurité HTTP, du CORS, de l'encodage des mots de passe
+ * et du filtrage JWT sans état (*stateless*) pour l'API NewTrading.
+ */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -28,11 +32,22 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
+    /**
+     * Fournit l'encodeur de mots de passe basé sur BCrypt avec un facteur de coût de 12.
+     *
+     * @return l'instance de {@link PasswordEncoder} utilisée pour le hachage et la vérification des mots de passe
+     */
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder(12);
     }
 
+    /**
+     * Configure la politique CORS autorisant les origines web locales ({@code http://localhost:3000}
+     * et {@code http://127.0.0.1:3000}), les méthodes HTTP standards et l'en-tête {@code Authorization}.
+     *
+     * @return la source de configuration CORS enregistrée globalement
+     */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
@@ -48,6 +63,16 @@ public class SecurityConfig {
         return source;
     }
 
+    /**
+     * Définit la chaîne de filtres Spring Security : désactivation CSRF, session {@code STATELESS},
+     * gestion des accès non authentifiés en {@code 401 Unauthorized}, ouverture des routes
+     * d'authentification, documentation OpenAPI, données de marché et WebSocket, et protection
+     * des autres endpoints par {@link JwtAuthenticationFilter}.
+     *
+     * @param http constructeur de configuration {@link HttpSecurity}
+     * @return la {@link SecurityFilterChain} constituée
+     * @throws Exception en cas d'erreur lors de la configuration de sécurité
+     */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http

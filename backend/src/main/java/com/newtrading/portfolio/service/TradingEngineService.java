@@ -19,6 +19,14 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.UUID;
 
+/**
+ * Moteur transactionnel d'exécution des ordres simulés (*paper trading*).
+ * <p>
+ * Garantit l'atomicité des opérations et la prévention des conditions de course via un verrou
+ * pessimiste sur le portefeuille, s'appuie sur un cours certifié non simulé et vérifie
+ * la disponibilité des liquidités (achat) ou des positions détenues (vente).
+ * </p>
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -28,6 +36,18 @@ public class TradingEngineService {
     private final SimulatedTransactionRepository transactionRepository;
     private final MarketDataCacheService marketDataCacheService;
 
+    /**
+     * Exécute de manière atomique un ordre d'achat ({@code BUY}) ou de vente ({@code SELL})
+     * pour l'utilisateur spécifié.
+     *
+     * @param userId  identifiant unique de l'utilisateur passant l'ordre
+     * @param request paramètres de l'ordre (actif, sens et quantité)
+     * @return la transaction {@link SimulatedTransaction} persistée
+     * @throws BusinessException avec {@link HttpStatus#NOT_FOUND} si le portefeuille est introuvable,
+     *                           {@link HttpStatus#BAD_REQUEST} en cas de solde insuffisant,
+     *                           position insuffisante ou direction invalide, ou
+     *                           {@link HttpStatus#SERVICE_UNAVAILABLE} si aucun cours certifié n'est disponible
+     */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SimulatedTransaction executeOrder(UUID userId, PlaceOrderRequest request) {
         String assetCode = request.getAssetCode().toUpperCase().trim();
@@ -88,6 +108,13 @@ public class TradingEngineService {
         return savedTx;
     }
 
+    /**
+     * Retourne la quantité nette disponible d'un actif sur un portefeuille donné.
+     *
+     * @param portfolioId identifiant du portefeuille virtuel
+     * @param assetCode   symbole de l'actif
+     * @return la quantité nette détenue, ou {@link BigDecimal#ZERO} si nulle ou absente
+     */
     public BigDecimal getAvailableQuantity(UUID portfolioId, String assetCode) {
         BigDecimal netQuantity = transactionRepository.calculatePositionNetQuantity(portfolioId, assetCode);
         return netQuantity != null ? netQuantity : BigDecimal.ZERO;
