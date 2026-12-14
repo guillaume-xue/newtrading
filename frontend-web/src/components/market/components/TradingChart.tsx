@@ -1,0 +1,380 @@
+// src/components/market/components/TradingChart.tsx
+'use client';
+
+import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
+import { View, ActivityIndicator } from 'react-native';
+import {
+  createChart,
+  IChartApi,
+  IPriceLine,
+  CandlestickData,
+  CandlestickSeries,
+  AreaSeries,
+  LineStyle,
+} from 'lightweight-charts';
+
+import { QuoteModel } from '@/lib/api/marketApi';
+import { ChartTool } from '@/components/market/components/ChartToolbar';
+import { useChartDrawings } from '@/hooks/useChartDrawings';
+import { ChartDrawingOverlay } from './ChartDrawingOverlay';
+import { TimeRange } from '@/types/timeRange';
+import { useAppTheme } from '@/theme/ThemeContext';
+import {
+  TradingChartSeriesApi,
+  applySeriesData,
+  buildChartBaseOptions,
+  resolveChartInteractionOptions,
+  resolveTradingChartTheme,
+  sanitizeChartSymbol,
+  tradingChartStyles as styles,
+} from './trading-chart.styles';
+import { useTradingChartData } from '@/hooks/useTradingChartData';
+
+/* ============================================================================
+ * Types publics
+ * ========================================================================== */
+
+export interface TradingChartPosition {
+  id: string;
+  symbol: string;
+  direction: 'BUY' | 'SELL';
+  entryPrice: number;
+  takeProfit?: number;
+  stopLoss?: number;
+}
+
+export interface TradingChartProps {
+  /** Symbole de l'actif affiché (ex. `"AAPL"`, `"BTC"`). */
+  symbol: string;
+  /** Surcharge explicite du thème graphique (`"dark"` ou `"light"`). */
+  themeMode?: 'dark' | 'light';
+  /** Type de série : chandeliers (`"candlestick"`) ou aire (`"area"`). */
+  chartType?: 'candlestick' | 'area';
+  /** Outil de dessin ou curseur actif. */
+  activeTool?: ChartTool;
+  /** Désactive le zoom et le défilement du graphique. */
+  disableZoom?: boolean;
+  /** Plage temporelle visible sur l'axe des abscisses. */
+  selectedRange?: TimeRange;
+  /** Mode sparkline compact sans axes, grille ni streaming. */
+  sparkline?: boolean;
+  /** Couleur de ligne personnalisée en mode `"area"`. */
+  lineColor?: string;
+  /** Couleur supérieure du dégradé en mode `"area"`. */
+  topColor?: string;
+  /** Couleur inférieure du dégradé en mode `"area"`. */
+  bottomColor?: string;
+  /** Cotation externe optionnelle. */
+  liveQuote?: QuoteModel | null;
+  /** Positions ouvertes optionnelles affichées sur l'axe des prix. */
+  positions?: TradingChartPosition[];
+  /** Notifie si des annotations sont présentes sur le graphique. */
+  onDrawingsChange?: (hasDrawings: boolean) => void;
+  /** Notifie la mise à jour du prix courant (et du prix d'ouverture initial). */
+  onPriceChange?: (price: number, basePrice?: number) => void;
+}
+
+const DEFAULT_CHART_WIDTH = 900;
+const DEFAULT_CHART_HEIGHT = 650;
+
+/* ============================================================================
+ * Composant principal
+ * ========================================================================== */
+
+/**
+ * Composant graphique financier basé sur `lightweight-charts` supportant les
+ * modes chandeliers et aire, le streaming temps réel, les plages temporelles,
+ * les niveaux de positions et la superposition d'annotations (`ChartDrawingOverlay`).
+ */
+export const TradingChart: React.FC<TradingChartProps> = React.memo(
+  ({
+    symbol,
+    themeMode,
+    chartType = 'candlestick',
+    activeTool = 'crosshair',
+    disableZoom = false,
+    selectedRange = '1D',
+    sparkline = false,
+    lineColor,
+    topColor,
+    bottomColor,
+    positions = [],
+    onDrawingsChange,
+    onPriceChange,
+  }) => {
+    const { theme } = useAppTheme();
+    const { colors, isDark } = theme;
+
+    const themed = useMemo(
+      () =>
+        resolveTradingChartTheme({
+          colors,
+          isDark,
+          themeMode,
+          lineColor,
+          topColor,
+          bottomColor,
+        }),
+      [colors, isDark, themeMode, lineColor, topColor, bottomColor]
+    );
+
+    const cleanSymbol = useMemo(() => sanitizeChartSymbol(symbol), [symbol]);
+
+    const chartContainerRef = useRef<HTMLDivElement | null>(null);
+    const chartRef = useRef<IChartApi | null>(null);
+    const seriesRef = useRef<TradingChartSeriesApi | null>(null);
+    const candlesDataRef = useRef<CandlestickData[]>([]);
+    const priceLinesRef = useRef<IPriceLine[]>([]);
+
+    const [, setViewportTick] = useState(0);
+
+    const bumpViewport = useCallback(() => {
+      setViewportTick((tick) => tick + 1);
+    }, []);
+
+    const isDrawingActive = activeTool !== 'crosshair';
+
+    const {
+      drawings,
+      currentScreenDraft,
+      inlineEditor,
+      livePencilPathRef,
+      setInlineEditor,
+      commitInlineText,
+      getScreenCoordinates,
+      handleMouseDown,
+      handleMouseMove,
+      handleMouseUp,
+    } = useChartDrawings({
+      chartRef,
+      seriesRef,
+      activeTool,
+      onDrawingsChange,
+    });
+
+    const interactionOptions = useMemo(
+      () =>
+        resolveChartInteractionOptions({
+          isDrawingActive,
+          hasInlineEditor: Boolean(inlineEditor),
+          disableZoom,
+          sparkline,
+        }),
+      [isDrawingActive, inlineEditor, disableZoom, sparkline]
+    );
+
+    useEffect(() => {
+      const container = chartContainerRef.current;
+      if (!container) return;
+
+      const chart = createChart(
+        container,
+        buildChartBaseOptions({
+          width: container.clientWidth || DEFAULT_CHART_WIDTH,
+          height: container.clientHeight || DEFAULT_CHART_HEIGHT,
+          chartBg: themed.chartBg,
+          textColor: themed.textColor,
+          gridColor: themed.gridColor,
+          borderColor: themed.borderColor,
+          sparkline,
+          interactionOptions,
+        })
+      );
+
+      const series: TradingChartSeriesApi =
+        chartType === 'area'
+          ? chart.addSeries(AreaSeries, {
+              lineColor: themed.resolvedLineColor,
+              topColor: themed.resolvedTopColor,
+              bottomColor: themed.resolvedBottomColor,
+              lineWidth: 2,
+              priceLineVisible: !sparkline,
+              lastValueVisible: !sparkline,
+            })
+          : chart.addSeries(CandlestickSeries, {
+              upColor: colors['colors_button_buy'],
+              downColor: colors['colors_button_sell'],
+              borderUpColor: colors['colors_button_buy'],
+              borderDownColor: colors['colors_button_sell'],
+              wickUpColor: colors['colors_button_buy'],
+              wickDownColor: colors['colors_button_sell'],
+              priceLineVisible: !sparkline,
+              lastValueVisible: !sparkline,
+            });
+
+      chartRef.current = chart;
+      seriesRef.current = series;
+      priceLinesRef.current = [];
+
+      if (candlesDataRef.current.length > 0) {
+        applySeriesData(series, candlesDataRef.current, chartType);
+      }
+
+      chart.timeScale().subscribeVisibleLogicalRangeChange(bumpViewport);
+
+      const resizeObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (!entry || !chartRef.current) return;
+        const { width, height } = entry.contentRect;
+        if (width > 0 && height > 0) {
+          chartRef.current.applyOptions({ width, height });
+          bumpViewport();
+        }
+      });
+
+      resizeObserver.observe(container);
+
+      return () => {
+        resizeObserver.disconnect();
+        priceLinesRef.current = [];
+        chart.remove();
+        chartRef.current = null;
+        seriesRef.current = null;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [
+      chartType,
+      sparkline,
+      colors,
+      themed,
+      bumpViewport,
+    ]);
+
+    // Synchronise les lignes de prix des positions ouvertes sur la série active
+    useEffect(() => {
+      const series = seriesRef.current;
+      if (!series || sparkline) return;
+
+      for (const line of priceLinesRef.current) {
+        series.removePriceLine(line);
+      }
+      priceLinesRef.current = [];
+
+      const matchingPositions = positions.filter(
+        (pos) => sanitizeChartSymbol(pos.symbol) === cleanSymbol
+      );
+
+      for (const pos of matchingPositions) {
+        if (Number.isFinite(pos.entryPrice) && pos.entryPrice > 0) {
+          const entryLine = series.createPriceLine({
+            price: pos.entryPrice,
+            color:
+              pos.direction === 'BUY'
+                ? colors['colors_button_buy']
+                : colors['colors_button_sell'],
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: true,
+            title: `${pos.direction} Entry`,
+          });
+          priceLinesRef.current.push(entryLine);
+        }
+
+        if (
+          typeof pos.takeProfit === 'number' &&
+          Number.isFinite(pos.takeProfit) &&
+          pos.takeProfit > 0
+        ) {
+          const tpLine = series.createPriceLine({
+            price: pos.takeProfit,
+            color: colors['colors_button_buy'],
+            lineWidth: 1,
+            lineStyle: LineStyle.Dotted,
+            axisLabelVisible: true,
+            title: 'TP',
+          });
+          priceLinesRef.current.push(tpLine);
+        }
+
+        if (
+          typeof pos.stopLoss === 'number' &&
+          Number.isFinite(pos.stopLoss) &&
+          pos.stopLoss > 0
+        ) {
+          const slLine = series.createPriceLine({
+            price: pos.stopLoss,
+            color: colors['colors_button_sell'],
+            lineWidth: 1,
+            lineStyle: LineStyle.Dotted,
+            axisLabelVisible: true,
+            title: 'SL',
+          });
+          priceLinesRef.current.push(slLine);
+        }
+      }
+
+      return () => {
+        const currentSeries = seriesRef.current;
+        if (!currentSeries) return;
+        for (const line of priceLinesRef.current) {
+          currentSeries.removePriceLine(line);
+        }
+        priceLinesRef.current = [];
+      };
+    }, [positions, cleanSymbol, sparkline, colors, chartType, themed]);
+
+    useEffect(() => {
+      if (!chartRef.current) return;
+      chartRef.current.applyOptions(interactionOptions);
+    }, [interactionOptions]);
+
+    const { loading } = useTradingChartData({
+      cleanSymbol,
+      chartType,
+      selectedRange,
+      sparkline,
+      chartRef,
+      seriesRef,
+      candlesDataRef,
+      onPriceChange,
+      onViewportUpdate: bumpViewport,
+    });
+
+    const handleInlineTextChange = useCallback(
+      (text: string) => {
+        setInlineEditor((prev) => (prev ? { ...prev, text } : null));
+      },
+      [setInlineEditor]
+    );
+
+    const handleCancelInlineText = useCallback(() => {
+      setInlineEditor(null);
+    }, [setInlineEditor]);
+
+    return (
+      <View style={[styles.container, themed.containerThemeStyle]}>
+        {loading ? (
+          <View style={[styles.overlay, themed.overlayThemeStyle]}>
+            <ActivityIndicator
+              size="large"
+              color={themed.loadingIndicatorColor}
+            />
+          </View>
+        ) : null}
+
+        <div
+          ref={chartContainerRef}
+          style={themed.canvasContainerStyle}
+        />
+
+        <ChartDrawingOverlay
+          isDrawingActive={isDrawingActive}
+          drawings={drawings}
+          currentScreenDraft={currentScreenDraft}
+          inlineEditor={inlineEditor}
+          livePencilPathRef={livePencilPathRef}
+          getScreenCoordinates={getScreenCoordinates}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          onInlineTextChange={handleInlineTextChange}
+          onCommitInlineText={commitInlineText}
+          onCancelInlineText={handleCancelInlineText}
+        />
+      </View>
+    );
+  }
+);
+TradingChart.displayName = 'TradingChart';
+
+export default TradingChart;

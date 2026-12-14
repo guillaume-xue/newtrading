@@ -1,18 +1,27 @@
-# ADR 0001 : Choix de PostgreSQL, UUID v4 et Précision NUMERIC(18,8)
+# ADR-0001 : Choix de PostgreSQL 16 et des types financiers `NUMERIC(18,8)`
 
-- **Statut :** Accepté
-- **Date :** 2026-06-25
-- **Auteur :** Guillaume Xue
+* **Statut** : Accepté
+* **Date** : Septembre 2026
+* **Décideurs** : Architecture Backend NewTrading
 
 ## Contexte
-L'application NewTrading manipule des transactions boursières simulées, des portefeuilles virtuels et des cours financiers en direct. Nous devions choisir la base de données, la stratégie d'identifiants et le type de données pour les montants financiers.
+
+La plateforme NewTrading simule l'achat et la vente d'actions, d'ETF et de crypto-actifs avec calcul de Prix de Revient Unitaire (PRU), de plus/moins-values latentes et de valorisation de portefeuille. Les montants doivent supporter aussi bien des ordres sur actions classiques (2 décimales) que des ordres fractionnaires sur crypto-actifs (jusqu'à 8 décimales), tout en garantissant l'intégrité transactionnelle lors d'ordres concurrents.
 
 ## Décision
-1. **Base de données :** PostgreSQL (fiabilité ACID, performances, gestion native des JSON et index partiels).
-2. **Identifiants Primaires :** Utilisation systématique d'**UUID v4** (`gen_random_uuid()`) pour éviter les attaques par énumération d'ID séquentiels sur les APIs REST.
-3. **Précision Financière :** Utilisation stricte de **`NUMERIC(18, 8)`** pour les soldes, prix et quantités, interdisant le type `FLOAT` afin d'éviter toute erreur d'arrondi binaire.
-4. **Gestion Temporelle :** Utilisation systématique de **`TIMESTAMPTZ`** (stockage UTC).
+
+1. **SGBD relationnel** : adopter **PostgreSQL 16** comme base de données principale (pilotée par **Flyway** pour les migrations SQL).
+2. **Types en base** : utiliser exclusivement `NUMERIC(18, 8)` pour toutes les colonnes monétaires, prix et quantités d'actifs.
+3. **Types applicatifs** : utiliser exclusivement `java.math.BigDecimal` avec des modes d'arrondi explicites (`RoundingMode.HALF_UP`) dans les entités JPA, services et DTOs.
+4. **Concurrence** : exploiter le verrouillage pessimiste de ligne (`SELECT ... FOR UPDATE`) de PostgreSQL sur `virtual_portfolios` lors de l'exécution d'ordres.
 
 ## Conséquences
-- **Positives :** Sécurité accrue sur les URLs d'API, exactitude comptable stricte, synchronisation UTC sans friction.
-- **Négatives :** Léger surcoût de stockage par rapport à des entiers simples (BIGINT) et arithmétique NUMERIC légèrement plus lourde que FLOAT.
+
+### Positives
+* Élimination totale des erreurs d'arrondi liées aux nombres à virgule flottante (`float` / `double`).
+* Cohérence ACID forte et verrouillage granulaire au niveau ligne sans contention globale.
+* Support natif des contraintes d'unicité composites (`market_candles`) et des index descendants pour les séries temporelles.
+
+### Négatives / Contraintes
+* Verbosité légèrement supérieure dans le code métier Java (`BigDecimal.add`, `multiply`, `compareTo` au lieu des opérateurs primitifs).
+* Nécessité d'aligner le dialecte H2 en mode test avec les types SQL standard utilisés dans les migrations Flyway.

@@ -1,59 +1,93 @@
-# 🗄️ Modélisation des Données (MCD & MLD) - NewTrading
+# Modèle Conceptuel et Logique de Données (MCD / MLD)
 
-Ce document détaille la modélisation conceptuelle et logique de la base de données PostgreSQL pour le projet NewTrading, incluant les contraintes d'intégrité, les règles métiers et la stratégie d'indexation.
-
----
-
-## 1. Modèle Conceptuel de Données (MCD)
-
-### Entités & Relations
-- **USERS (Utilisateurs)** : Représente les comptes utilisateurs enregistrés (locaux ou via OAuth).
-- **VIRTUAL_PORTFOLIOS (Portefeuilles Virtuels)** : Gère le solde virtuel dédié au paper trading. Relation stricte **1:1** avec `USERS`.
-- **SIMULATED_TRANSACTIONS (Transactions Simulées)** : Historique des ordres d'achat (`BUY`) et de vente (`SELL`). Relation **1:N** avec `VIRTUAL_PORTFOLIOS`.
-- **ALERTS (Alertes de Prix)** : Alertes configurées par les utilisateurs sur des instruments financiers. Relation **1:N** avec `USERS`.
-
-### Diagramme Entité-Relation (Mermaid)
+## 1. Diagramme Entité-Association (MCD / MLD)
 
 ```mermaid
 erDiagram
     USERS ||--|| VIRTUAL_PORTFOLIOS : "possède (1:1)"
-    USERS ||--o{ ALERTS : "définit (1:N)"
-    VIRTUAL_PORTFOLIOS ||--o{ SIMULATED_TRANSACTIONS : "contient (1:N)"
+    USERS ||--o{ ALERTS : "configure (1:N)"
+    VIRTUAL_PORTFOLIOS ||--o{ SIMULATED_TRANSACTIONS : "enregistre (1:N)"
 
     USERS {
-        UUID id PK "DEFAULT gen_random_uuid()"
-        VARCHAR email UK "NOT NULL"
-        VARCHAR password_hash "NULLABLE (OAuth)"
-        VARCHAR auth_provider "NOT NULL, DEFAULT 'LOCAL'"
-        VARCHAR oauth_id UK "NULLABLE"
-        TIMESTAMPTZ created_at "NOT NULL, DEFAULT CURRENT_TIMESTAMP"
+        uuid id PK
+        varchar email UK "NOT NULL"
+        varchar password_hash "NULLABLE (OAuth2)"
+        varchar auth_provider "NOT NULL (LOCAL, GOOGLE...)"
+        varchar oauth_id UK "NULLABLE"
+        timestamptz created_at "NOT NULL"
     }
 
     VIRTUAL_PORTFOLIOS {
-        UUID id PK "DEFAULT gen_random_uuid()"
-        UUID user_id FK, UK "NOT NULL, ON DELETE CASCADE"
-        NUMERIC current_balance "NOT NULL, DEFAULT 100000.00000000"
-        NUMERIC initial_balance "NOT NULL, DEFAULT 100000.00000000"
-        TIMESTAMPTZ created_at "NOT NULL, DEFAULT CURRENT_TIMESTAMP"
+        uuid id PK
+        uuid user_id FK, UK "NOT NULL -> users(id)"
+        numeric initial_balance "NUMERIC(18,8) NOT NULL"
+        numeric current_balance "NUMERIC(18,8) NOT NULL"
+        timestamptz created_at "NOT NULL"
     }
 
     SIMULATED_TRANSACTIONS {
-        UUID id PK "DEFAULT gen_random_uuid()"
-        UUID portfolio_id FK "NOT NULL, ON DELETE CASCADE"
-        VARCHAR asset_code "NOT NULL (ex: AAPL)"
-        VARCHAR order_direction "NOT NULL (BUY | SELL)"
-        NUMERIC quantity "NOT NULL (> 0)"
-        NUMERIC execution_price "NOT NULL (> 0)"
-        TIMESTAMPTZ executed_at "NOT NULL, DEFAULT CURRENT_TIMESTAMP"
+        uuid id PK
+        uuid portfolio_id FK "NOT NULL -> virtual_portfolios(id)"
+        varchar asset_code "VARCHAR(12) NOT NULL"
+        varchar order_direction "VARCHAR(4) NOT NULL (BUY | SELL)"
+        numeric quantity "NUMERIC(18,8) NOT NULL"
+        numeric execution_price "NUMERIC(18,8) NOT NULL"
+        timestamptz executed_at "NOT NULL"
     }
 
     ALERTS {
-        UUID id PK "DEFAULT gen_random_uuid()"
-        UUID user_id FK "NOT NULL, ON DELETE CASCADE"
-        VARCHAR asset_code "NOT NULL"
-        NUMERIC target_price "NOT NULL (> 0)"
-        VARCHAR trigger_condition "NOT NULL (ABOVE | BELOW)"
-        VARCHAR notification_channel "NOT NULL (EMAIL | PUSH | BOTH)"
-        BOOLEAN is_triggered "NOT NULL, DEFAULT FALSE"
-        TIMESTAMPTZ created_at "NOT NULL, DEFAULT CURRENT_TIMESTAMP"
+        uuid id PK
+        uuid user_id FK "NOT NULL -> users(id)"
+        varchar asset_code "VARCHAR(12) NOT NULL"
+        numeric target_price "NUMERIC(18,8) NOT NULL"
+        varchar trigger_condition "VARCHAR(10) NOT NULL (ABOVE | BELOW)"
+        varchar notification_channel "VARCHAR(10) NOT NULL (EMAIL | PUSH | IN_APP)"
+        boolean is_triggered "BOOLEAN NOT NULL DEFAULT FALSE"
+        timestamptz created_at "NOT NULL"
     }
+
+    MARKET_CANDLES {
+        uuid id PK
+        varchar asset_code "VARCHAR(12) NOT NULL"
+        varchar timeframe "VARCHAR(5) NOT NULL (ex: 1D)"
+        timestamptz open_time "NOT NULL"
+        numeric open_price "NUMERIC(18,8) NOT NULL"
+        numeric high_price "NUMERIC(18,8) NOT NULL"
+        numeric low_price "NUMERIC(18,8) NOT NULL"
+        numeric close_price "NUMERIC(18,8) NOT NULL"
+        numeric volume "NUMERIC(18,8) NOT NULL"
+        timestamptz created_at "NOT NULL"
+    }
+```
+
+## 2. Description des tables et contraintes
+
+### `users`
+* Stocke l'identité des utilisateurs de la plateforme.
+* Contrainte d'unicité sur `email` et `oauth_id`.
+* `password_hash` est nullable pour permettre l'authentification via fournisseur externe (`auth_provider`).
+
+### `virtual_portfolios`
+* Relation stricte `1:1` avec `users` (`user_id` unique avec clé étrangère).
+* `initial_balance` conserve le capital de départ (permettant le calcul exact de la performance globale).
+* `current_balance` reflète les liquidités disponibles en temps réel après chaque ordre `BUY` ou `SELL`.
+
+### `simulated_transactions`
+* Journal immuable (*append-only*) de tous les ordres exécutés sur un portefeuille.
+* La position nette détenue sur un actif est calculée par agrégation algébrique (`SUM(CASE WHEN order_direction = 'BUY' THEN quantity ELSE -quantity END)`), garantissant qu'aucune désynchronisation entre un solde de position et l'historique des ordres n'est possible.
+
+### `alerts`
+* Règles de surveillance de prix configurées par utilisateur.
+* L'indicateur `is_triggered` évite les déclenchements multiples d'une même alerte une fois le seuil franchi.
+
+### `market_candles`
+* Référentiel local des chandeliers OHLCV synchronisés depuis les fournisseurs externes.
+* Contrainte d'unicité composite `uq_market_candles_record (asset_code, timeframe, open_time)` empêchant tout doublon lors des synchronisations incrémentales.
+
+## 3. Historique des migrations Flyway
+
+| Version | Script | Objet |
+| :--- | :--- | :--- |
+| `V1` | `V1__init_schema.sql` | Création des tables `users`, `virtual_portfolios`, `simulated_transactions`, `alerts` et contraintes référentielles. |
+| `V2` | `V2__add_indexes.sql` | Ajout des index composites de performance pour les requêtes de portefeuille, transactions et alertes actives. |
+| `V3` | `V3__create_market_candles.sql` | Création de la table `market_candles`, de la contrainte unique `(asset_code, timeframe, open_time)` et de l'index `idx_candles_lookup`. |

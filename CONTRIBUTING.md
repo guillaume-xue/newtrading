@@ -1,67 +1,44 @@
 # Guide de Contribution — NewTrading
 
-Merci de contribuer au projet **NewTrading** ! Afin de garantir la qualité du code, la sécurité des transactions financières simulées et la fluidité du travail d'équipe, nous vous demandons de respecter les règles suivantes.
+Merci de contribuer à **NewTrading**. Ce document définit les règles de développement, les conventions de nommage et les vérifications attendues avant toute proposition de modification.
 
 ---
 
-## 1. Workflow Git & Gestion des Branches
+## 1. Workflow Git et commits
 
-Nous appliquons un workflow basé sur **Git Flow adapté** :
-
-- `main` : Branche de production (code stable et déployable).
-- `develop` : Branche d'intégration pour les fonctionnalités prêtes pour la recette/staging.
-- `feature/<nom-fonctionnalite>` : Branche créée depuis `develop` pour développer une fonctionnalité (ex. `feature/websocket-candles`, `feature/paper-trading-engine`).
-- `fix/<nom-correctif>` : Branche pour corriger une anomalie sur l'environnement de dev.
-- `hotfix/<nom-urgence>` : Branche créée directement depuis `main` pour corriger une urgence en production.
-
----
-
-## 2. Convention de Nommage des Commits
-
-Nous appliquons la norme [Conventional Commits](https://www.conventionalcommits.org/) :
-Format : `<type>(<scope>): <description courte>`
-
-### Types autorisés :
-- `feat` : Nouvelle fonctionnalité visible pour l'utilisateur ou l'API (ex. `feat(portfolio): add order placement endpoint`).
-- `fix` : Correction d'un bug (ex. `fix(charts): fix candlestick overlap on mobile view`).
-- `docs` : Modifications documentaires (ex. `docs(api): add swagger OpenAPI schema`).
-- `style` : Formatage, indentations (sans impact sur la logique).
-- `refactor` : Restructuration de code sans modification de comportement.
-- `test` : Ajout ou mise à jour de tests unitaires/intégration.
-- `chore` : Tâches de maintenance, dépendances ou configuration CI/CD.
-
-### Scopes courants :
-`auth`, `portfolio`, `charts`, `alerts`, `marketdata`, `db`, `ui`, `mobile`, `web`.
+* Créer une branche dédiée depuis `main` pour chaque fonctionnalité ou correctif :
+  * `feat/<nom-fonctionnalite>` (ex. `feat/portfolio-equity-chart`)
+  * `fix/<nom-correctif>` (ex. `fix/market-cache-weekend`)
+  * `docs/<sujet>` (ex. `docs/api-openapi-update`)
+  * `test/<module>` (ex. `test/trading-engine-coverage`)
+* Rédiger des commits clairs et atomiques en suivant la convention **Conventional Commits** (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`).
 
 ---
 
-## 3. Standards de Développement par Stack
+## 2. Standards Backend (`backend/`)
 
-### ☕ Backend (Java / Spring Boot)
-- **Règles financières :** Utilisez impérativement `BigDecimal` (mappé en `NUMERIC(18, 8)` en base PostgreSQL) pour tout calcul de solde, de prix ou de quantité d'actifs. L'usage de `float` ou `double` pour les montants financiers est formellement interdit afin d'éviter les erreurs d'arrondi.
-- **Identifiants :** Toutes les entités et tables exposées doivent utiliser des identifiants `UUID` générés de manière sécurisée.
-- **Qualité & Tests :** Respectez les règles Checkstyle / Spotless et couvrez les fonctionnalités avec des tests unitaires (`JUnit 5`, `Mockito`) et d'intégration.
-
-### ⚛️ Frontend Web & Mobile (Next.js & React Native)
-- **TypeScript :** Typage strict activé (`strict: true`).
-- **Qualité de code :** Exécutez `npm run lint` et `npm run format` avant chaque validation.
-- **UI/UX & Thème :** Respectez le guide de style Dark Mode et les codes couleurs définis (Vert pour Achat/Long, Rouge pour Vente/Short).
-- **Gestion des flux temps réel :** Assurez-vous de clore et nettoyer proprement les abonnements WebSockets dans le cycle de vie des composants React pour éviter toute fuite de mémoire.
+* **Architecture modulaire** : respecter le découpage par domaine (`auth`, `marketdata`, `portfolio`, `alerts`, `notifications`, `shared`).
+* **Précision financière** : utiliser exclusivement `BigDecimal` (jamais `double` ou `float`) pour les soldes, prix, quantités et calculs de P&L, avec des colonnes SQL `NUMERIC(18, 8)`.
+* **Règle d'authenticité des données (Paper Trading)** : l'exécution d'ordres (`TradingEngineService`) doit uniquement s'appuyer sur des cotations réelles certifiées (`getCertifiedQuoteForExecution`). Tout repli synthétique est strictement réservé à l'affichage UI en environnement de développement.
+* **Migrations SQL** : toute modification du schéma PostgreSQL doit passer par une nouvelle migration Flyway séquentielle (`V<N>__<description>.sql`) dans `backend/src/main/resources/db/migration/` — ne jamais modifier une migration déjà appliquée.
+* **Tests** : accompagner toute nouvelle logique métier de tests unitaires (`*Test.java`) ou d'intégration (`*IT.java`) et vérifier la couverture via `./mvnw test` (rapport JaCoCo).
 
 ---
 
-## 4. Processus de Pull Request (PR)
+## 3. Standards Frontend Web (`frontend-web/`)
 
-1. **Mise à jour :** Rebasez votre branche sur la dernière version de `develop`.
-2. **Validation locale :** Vérifiez que tous les tests passent localement :
-   - Backend : `./mvnw test`
-   - Frontend : `npm test`
-3. **Template de PR :** Décrivez le contexte métier, les modifications techniques apportées et la procédure de test manuel.
-4. **Revue de code :** Au moins **1 approbation (Approve)** d'un reviewer et le succès du pipeline CI sont obligatoires avant le merge.
+* **Design Tokens** : ne jamais coder de couleurs hexadécimales ou d'espacements en dur dans les composants. Utiliser les tokens de thème issus de `src/theme`.
+* **Synchronisation Figma** : en cas de mise à jour des fichiers `tokens/*.json`, régénérer les fichiers TypeScript avec :
+  ```bash
+  node build-tokens.mjs
+  ```
+* **Parité des thèmes** : vérifier tout nouveau composant en mode **Light** et **Dark** ainsi que dans le `DesignSystemPlayground`.
 
 ---
 
-## 5. Gestion des Secrets & Données Sensibles
+## 4. Liste de vérification avant Pull Request
 
-- Ne commitez **JAMAIS** de fichiers `.env`, clés secrètes d'API (Alpha Vantage, SendGrid, Firebase), tokens Google OAuth ou certificats.
-- Renseignez uniquement des variables d'exemple dans les fichiers `.env.example`.
+- [ ] Le backend compile et tous les tests passent (`cd backend && ./mvnw test`).
+- [ ] Aucun secret, clé API ou jeton JWT n'est présent dans le code suivi par Git.
+- [ ] Le frontend compile sans erreur TypeScript ni avertissement bloquant (`cd frontend-web && npm run build`).
+- [ ] La documentation (`docs/api/`, `docs/architecture/`, `README.md`) est mise à jour si un endpoint, un schéma ou un flux a évolué.

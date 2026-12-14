@@ -1,29 +1,136 @@
-asyncapi: 2.6.0
+asyncapi: '2.6.0'
 info:
-  title: NewTrading WebSocket API
+  title: NewTrading Realtime WebSocket / STOMP API
   version: 1.0.0
-  description: Flux temps réel pour les cotations d'actifs et alertes instantanées.
+  description: |
+    Spécification des flux temps réel sur STOMP / WebSocket (avec repli SockJS) exposés par le backend NewTrading.
+    Permet la diffusion des cotations tick-par-tick sur `/topic/market/{symbol}` et la notification privée
+    des alertes déclenchées sur `/user/queue/alerts`.
+
 servers:
-  dev:
-    url: ws://localhost:8080/ws/market
-    protocol: ws
+  local:
+    url: ws://localhost:8080/ws
+    protocol: stomp
+    description: Endpoint STOMP natif (SockJS également exposé sur http://localhost:8080/ws)
+    security:
+      - jwtStompHeader: []
+
+defaultContentType: application/json
+
+components:
+  securitySchemes:
+    jwtStompHeader:
+      type: httpApiKey
+      name: Authorization
+      in: header
+      description: |
+        En-tête natif STOMP transmis lors de la trame `CONNECT` au format `Bearer <token>`.
+        En l'absence de jeton valide, la session bascule en `ROLE_ANONYMOUS` (accès limité aux topics publics).
+
+  messages:
+    MarketQuoteMessage:
+      name: MarketQuoteMessage
+      title: Cotation temps réel d'un actif
+      summary: Diffusée périodiquement par `PriceBroadcasterService` lors de la réception ou simulation d'un tick.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/QuotePayload'
+
+    AlertTriggeredMessage:
+      name: AlertTriggeredMessage
+      title: Notification d'alerte de prix déclenchée
+      summary: Envoyée sur la file privée de l'utilisateur propriétaire lorsque le cours franchit `targetPrice`.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/AlertTriggeredPayload'
+
+  schemas:
+    QuotePayload:
+      type: object
+      required:
+        - symbol
+        - price
+        - timestamp
+      properties:
+        symbol:
+          type: string
+          example: "AAPL"
+        price:
+          type: number
+          format: decimal
+          example: 230.85
+        change:
+          type: number
+          format: decimal
+          example: 2.55
+        changePercent:
+          type: number
+          format: decimal
+          example: 1.12
+        volume:
+          type: number
+          format: decimal
+          example: 48512000
+        timestamp:
+          type: string
+          format: date-time
+          example: "2026-12-03T09:45:12Z"
+
+    AlertTriggeredPayload:
+      type: object
+      required:
+        - alertId
+        - assetCode
+        - targetPrice
+        - currentPrice
+        - triggerCondition
+        - triggeredAt
+      properties:
+        alertId:
+          type: string
+          format: uuid
+          example: "a81bc81b-dead-4e5d-abff-90865d1e13b1"
+        assetCode:
+          type: string
+          example: "AAPL"
+        targetPrice:
+          type: number
+          format: decimal
+          example: 230.50
+        currentPrice:
+          type: number
+          format: decimal
+          example: 230.85
+        triggerCondition:
+          type: string
+          enum: [ABOVE, BELOW]
+          example: "ABOVE"
+        triggeredAt:
+          type: string
+          format: date-time
+          example: "2026-12-03T09:45:12Z"
+
 channels:
-  market/{assetCode}:
+  /topic/market/{symbol}:
+    description: Canal public de diffusion des cotations en direct pour un symbole donné (en majuscules).
     parameters:
-      assetCode:
+      symbol:
+        description: Code mnémonique de l'actif (ex. `AAPL`, `NVDA`, `BTCUSDT`)
         schema:
           type: string
-          example: "NVDA"
+          example: "AAPL"
     subscribe:
-      summary: Réception en direct des chandeliers / ticks pour l'actif abonné.
+      operationId: subscribeMarketQuote
+      summary: S'abonner aux cotations temps réel d'un actif
       message:
-        payload:
-          type: object
-          properties:
-            assetCode:
-              type: string
-            price:
-              type: number
-            timestamp:
-              type: string
-              format: date-time
+        $ref: '#/components/messages/MarketQuoteMessage'
+
+  /user/queue/alerts:
+    description: File privée utilisateur (préfixe `/user` résolu par Spring SimpleBroker) pour les alertes franchies.
+    subscribe:
+      operationId: subscribeUserAlerts
+      summary: Recevoir les notifications d'alertes déclenchées pour l'utilisateur authentifié
+      security:
+        - jwtStompHeader: []
+      message:
+        $ref: '#/components/messages/AlertTriggeredMessage'
