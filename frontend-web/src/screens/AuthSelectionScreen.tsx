@@ -15,6 +15,8 @@ import { Button } from '@/components/ui/Button';
 import { HDivider } from '@/components/ui/HDivider';
 import { SignUpModal } from '@/components/auth/SignUpModal';
 import { LoginModal } from '@/components/auth/LoginModal';
+import { useOAuth2SignIn } from '@/hooks/useOAuth2SignIn';
+import { OAuthProvider } from '@/lib/stores/useAuthStore';
 import { useAppTheme } from '@/theme/ThemeContext';
 import {
   AuthModalType,
@@ -43,15 +45,37 @@ export interface AuthSelectionScreenProps {
 interface AuthActionsBlockProps {
   isSignUpMode: boolean;
   themed: ResolvedAuthSelectionTheme;
+  errorTextColor: string;
+  isOAuthLoading: boolean;
+  activeProvider: OAuthProvider | null;
+  oauthError: string | null;
   onOpenModal: (modal: Exclude<AuthModalType, null>) => void;
+  onOAuthSignIn: (provider: OAuthProvider) => void;
 }
 
 /** Bloc central : fournisseurs SSO, séparation et action e-mail + mentions légales. */
 const AuthActionsBlock: React.FC<AuthActionsBlockProps> = React.memo(
-  ({ isSignUpMode, themed, onOpenModal }) => {
+  ({
+    isSignUpMode,
+    themed,
+    errorTextColor,
+    isOAuthLoading,
+    activeProvider,
+    oauthError,
+    onOpenModal,
+    onOAuthSignIn,
+  }) => {
     const handleEmailActionPress = useCallback(() => {
       onOpenModal(isSignUpMode ? 'signup' : 'login');
     }, [isSignUpMode, onOpenModal]);
+
+    const handleApplePress = useCallback(() => {
+      onOAuthSignIn('APPLE');
+    }, [onOAuthSignIn]);
+
+    const handleGooglePress = useCallback(() => {
+      onOAuthSignIn('GOOGLE');
+    }, [onOAuthSignIn]);
 
     return (
       <View style={styles.formSection}>
@@ -69,7 +93,9 @@ const AuthActionsBlock: React.FC<AuthActionsBlockProps> = React.memo(
             size="md"
             leftIcon="apple"
             style={styles.buttonItem}
-            onPress={() => {}}
+            loading={isOAuthLoading && activeProvider === 'APPLE'}
+            disabled={isOAuthLoading}
+            onPress={handleApplePress}
           />
 
           <Button
@@ -79,8 +105,22 @@ const AuthActionsBlock: React.FC<AuthActionsBlockProps> = React.memo(
             size="md"
             leftIcon="google"
             style={styles.buttonItem}
-            onPress={() => {}}
+            loading={isOAuthLoading && activeProvider === 'GOOGLE'}
+            disabled={isOAuthLoading}
+            onPress={handleGooglePress}
           />
+
+          {oauthError ? (
+            <Text
+              style={[
+                styles.legalNotice,
+                { color: errorTextColor, textAlign: 'center' },
+              ]}
+              accessibilityRole="alert"
+            >
+              {oauthError}
+            </Text>
+          ) : null}
 
           <HDivider label="ou" style={styles.divider} />
 
@@ -95,6 +135,7 @@ const AuthActionsBlock: React.FC<AuthActionsBlockProps> = React.memo(
             size="md"
             leftIcon="email"
             style={styles.buttonItem}
+            disabled={isOAuthLoading}
             onPress={handleEmailActionPress}
           />
 
@@ -125,26 +166,32 @@ AuthActionsBlock.displayName = 'AuthActionsBlock';
 interface AuthSwitchPromptProps {
   isSignUpMode: boolean;
   themed: ResolvedAuthSelectionTheme;
+  disabled?: boolean;
   onChangeMode: (modal: Exclude<AuthModalType, null>) => void;
 }
 
 /** Pied de sélection permettant de basculer entre connexion et inscription. */
 const AuthSwitchPrompt: React.FC<AuthSwitchPromptProps> = React.memo(
-  ({ isSignUpMode, themed, onChangeMode }) => {
+  ({ isSignUpMode, themed, disabled = false, onChangeMode }) => {
     const handleSwitchPress = useCallback(() => {
+      if (disabled) return;
       onChangeMode(isSignUpMode ? 'login' : 'signup');
-    }, [isSignUpMode, onChangeMode]);
+    }, [disabled, isSignUpMode, onChangeMode]);
 
     return (
       <View style={styles.textLogin}>
         <Text style={[styles.loginText, themed.loginTextThemeStyle]}>
           {isSignUpMode
             ? 'Vous avez déjà un compte ?'
-            : 'Vous n&apos;avez pas encore de compte ?'}
+            : "Vous n'avez pas encore de compte ?"}
         </Text>
-        <Pressable onPress={handleSwitchPress} accessibilityRole="button">
+        <Pressable
+          onPress={handleSwitchPress}
+          disabled={disabled}
+          accessibilityRole="button"
+        >
           <Text style={[styles.loginLink, themed.loginLinkThemeStyle]}>
-            {isSignUpMode ? 'Se connecter' : 'S&apos;inscrire'}
+            {isSignUpMode ? 'Se connecter' : "S'inscrire"}
           </Text>
         </Pressable>
       </View>
@@ -159,7 +206,7 @@ AuthSwitchPrompt.displayName = 'AuthSwitchPrompt';
 
 /**
  * Écran de choix du mode d'authentification (`Connexion` / `Inscription`)
- * ouvrant les modales dédiées sur interaction utilisateur.
+ * ouvrant les modales dédiées sur interaction utilisateur et gérant OAuth2 (Google / Apple).
  */
 export const AuthSelectionScreen: React.FC<AuthSelectionScreenProps> =
   React.memo(
@@ -172,6 +219,14 @@ export const AuthSelectionScreen: React.FC<AuthSelectionScreenProps> =
       const { theme } = useAppTheme();
       const { colors, isDark } = theme;
 
+      const {
+        signInWithProvider,
+        isOAuthLoading,
+        activeProvider,
+        oauthError,
+        clearOAuthError,
+      } = useOAuth2SignIn();
+
       // Toujours fermée au chargement initial : s'ouvre uniquement au clic sur le bouton e-mail
       const [activeModal, setActiveModal] = useState<AuthModalType>(null);
 
@@ -182,19 +237,28 @@ export const AuthSelectionScreen: React.FC<AuthSelectionScreenProps> =
       // Change le mode (connexion / inscription) sans ouvrir la modale
       const changeAuthMode = useCallback(
         (modal: Exclude<AuthModalType, null>) => {
+          clearOAuthError();
           setActiveModal(null);
           onModalChange(modal);
         },
-        [onModalChange]
+        [clearOAuthError, onModalChange]
       );
 
       // Ouvre explicitement la modale au clic sur le bouton e-mail
       const openModal = useCallback(
         (modal: Exclude<AuthModalType, null>) => {
+          clearOAuthError();
           onModalChange(modal);
           setActiveModal(modal);
         },
-        [onModalChange]
+        [clearOAuthError, onModalChange]
+      );
+
+      const handleOAuthSignIn = useCallback(
+        (provider: OAuthProvider) => {
+          void signInWithProvider(provider, onAuthSuccess);
+        },
+        [signInWithProvider, onAuthSuccess]
       );
 
       const openLoginModal = useCallback(() => {
@@ -210,6 +274,16 @@ export const AuthSelectionScreen: React.FC<AuthSelectionScreenProps> =
         [colors, isDark]
       );
 
+      const errorTextColor = useMemo(() => {
+        const palette = colors as unknown as Record<string, string>;
+        return (
+          palette.danger ??
+          palette.error ??
+          palette.negative ??
+          '#EF4444'
+        );
+      }, [colors]);
+
       const isSignUpMode = initialModal === 'signup';
 
       return (
@@ -220,6 +294,7 @@ export const AuthSelectionScreen: React.FC<AuthSelectionScreenProps> =
               style={styles.backButton}
               hitSlop={12}
               accessibilityRole="button"
+              disabled={isOAuthLoading}
             >
               <Text
                 style={[styles.backButtonText, themed.backButtonTextThemeStyle]}
@@ -238,7 +313,12 @@ export const AuthSelectionScreen: React.FC<AuthSelectionScreenProps> =
                 <AuthActionsBlock
                   isSignUpMode={isSignUpMode}
                   themed={themed}
+                  errorTextColor={errorTextColor}
+                  isOAuthLoading={isOAuthLoading}
+                  activeProvider={activeProvider}
+                  oauthError={oauthError}
                   onOpenModal={openModal}
+                  onOAuthSignIn={handleOAuthSignIn}
                 />
 
                 <View style={styles.logoFrame}>
@@ -256,6 +336,7 @@ export const AuthSelectionScreen: React.FC<AuthSelectionScreenProps> =
               <AuthSwitchPrompt
                 isSignUpMode={isSignUpMode}
                 themed={themed}
+                disabled={isOAuthLoading}
                 onChangeMode={changeAuthMode}
               />
             </View>
