@@ -130,9 +130,63 @@ export const useChartDrawings = ({
   const getScreenCoordinates = useCallback(
     (point: BaseDrawingPoint): { x: number; y: number } | null => {
       if (!chartRef.current || !seriesRef.current) return null;
-      const x = chartRef.current.timeScale().timeToCoordinate(point.time);
+      const timeScale = chartRef.current.timeScale();
+      let x = timeScale.timeToCoordinate(point.time);
+
+      // Fallback lorsque `point.time` ne correspond pas exactement à une bougie
+      // (ex. changement de `selectedRange`) ou sort temporairement de la plage
+      if (x === null || !Number.isFinite(x)) {
+        const seriesData = seriesRef.current.data();
+        if (seriesData.length > 0) {
+          const targetTime = point.time as number;
+          let lo = 0;
+          let hi = seriesData.length - 1;
+
+          while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            const midTime = seriesData[mid].time as number;
+            if (midTime === targetTime) {
+              lo = mid;
+              hi = mid;
+              break;
+            }
+            if (midTime < targetTime) {
+              lo = mid + 1;
+            } else {
+              hi = mid - 1;
+            }
+          }
+
+          if (hi < 0) {
+            x = timeScale.timeToCoordinate(seriesData[0].time);
+          } else if (lo >= seriesData.length) {
+            x = timeScale.timeToCoordinate(seriesData[seriesData.length - 1].time);
+          } else {
+            const tLo = seriesData[hi].time as number;
+            const tHi = seriesData[lo].time as number;
+            const xLo = timeScale.timeToCoordinate(seriesData[hi].time);
+            const xHi = timeScale.timeToCoordinate(seriesData[lo].time);
+            if (
+              xLo !== null &&
+              xHi !== null &&
+              Number.isFinite(xLo) &&
+              Number.isFinite(xHi) &&
+              tHi > tLo
+            ) {
+              const ratio = (targetTime - tLo) / (tHi - tLo);
+              x = (xLo + ratio * (xHi - xLo)) as typeof x;
+            } else {
+              x = xLo ?? xHi;
+            }
+          }
+        }
+      }
+
       const y = seriesRef.current.priceToCoordinate(point.price);
-      return x === null || y === null ? null : { x, y };
+      if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) {
+        return null;
+      }
+      return { x, y };
     },
     [chartRef, seriesRef]
   );
