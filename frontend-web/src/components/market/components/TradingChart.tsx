@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { View, ActivityIndicator } from 'react-native';
 import {
   createChart,
+  ColorType,
   IChartApi,
   IPriceLine,
   CandlestickData,
@@ -29,6 +30,7 @@ import {
   tradingChartStyles as styles,
 } from './trading-chart.styles';
 import { useTradingChartData } from '@/hooks/useTradingChartData';
+import { formatUsdPrice } from '@/utils/marketFormatters';
 
 /* ============================================================================
  * Types publics
@@ -52,6 +54,8 @@ export interface TradingChartProps {
   chartType?: 'candlestick' | 'area';
   /** Outil de dessin ou curseur actif. */
   activeTool?: ChartTool;
+  /** Callback pour réinitialiser ou changer l'outil actif (ex. touche Échap). */
+  onSelectTool?: (tool: ChartTool) => void;
   /** Désactive le zoom et le défilement du graphique. */
   disableZoom?: boolean;
   /** Plage temporelle visible sur l'axe des abscisses. */
@@ -92,6 +96,7 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
     themeMode,
     chartType = 'candlestick',
     activeTool = 'crosshair',
+    onSelectTool,
     disableZoom = false,
     selectedRange = '1D',
     sparkline = false,
@@ -126,7 +131,7 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
     const candlesDataRef = useRef<CandlestickData[]>([]);
     const priceLinesRef = useRef<IPriceLine[]>([]);
 
-    const [, setViewportTick] = useState(0);
+    const [viewportTick, setViewportTick] = useState(0);
 
     const bumpViewport = useCallback(() => {
       setViewportTick((tick) => tick + 1);
@@ -136,18 +141,25 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
 
     const {
       drawings,
+      selectedDrawingId,
+      isDraggingDrawing,
       currentScreenDraft,
       inlineEditor,
       livePencilPathRef,
       setInlineEditor,
       commitInlineText,
       getScreenCoordinates,
+      startDragDrawing,
+      startEditText,
+      deleteSelectedDrawing,
+      cancelActiveAction,
       handleMouseDown,
       handleMouseMove,
       handleMouseUp,
     } = useChartDrawings({
       chartRef,
       seriesRef,
+      symbol: cleanSymbol,
       activeTool,
       onDrawingsChange,
     });
@@ -155,49 +167,61 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
     const interactionOptions = useMemo(
       () =>
         resolveChartInteractionOptions({
-          isDrawingActive,
+          isDrawingActive: isDrawingActive || isDraggingDrawing,
           hasInlineEditor: Boolean(inlineEditor),
           disableZoom,
           sparkline,
         }),
-      [isDrawingActive, inlineEditor, disableZoom, sparkline]
+      [isDrawingActive, isDraggingDrawing, inlineEditor, disableZoom, sparkline]
     );
+
+    const themedRef = useRef(themed);
+    themedRef.current = themed;
+    const colorsRef = useRef(colors);
+    colorsRef.current = colors;
+    const interactionOptionsRef = useRef(interactionOptions);
+    interactionOptionsRef.current = interactionOptions;
+    const bumpViewportRef = useRef(bumpViewport);
+    bumpViewportRef.current = bumpViewport;
 
     useEffect(() => {
       const container = chartContainerRef.current;
       if (!container) return;
+
+      const currentThemed = themedRef.current;
+      const currentColors = colorsRef.current;
 
       const chart = createChart(
         container,
         buildChartBaseOptions({
           width: container.clientWidth || DEFAULT_CHART_WIDTH,
           height: container.clientHeight || DEFAULT_CHART_HEIGHT,
-          chartBg: themed.chartBg,
-          textColor: themed.textColor,
-          gridColor: themed.gridColor,
-          borderColor: themed.borderColor,
+          chartBg: currentThemed.chartBg,
+          textColor: currentThemed.textColor,
+          gridColor: currentThemed.gridColor,
+          borderColor: currentThemed.borderColor,
           sparkline,
-          interactionOptions,
+          interactionOptions: interactionOptionsRef.current,
         })
       );
 
       const series: TradingChartSeriesApi =
         chartType === 'area'
           ? chart.addSeries(AreaSeries, {
-              lineColor: themed.resolvedLineColor,
-              topColor: themed.resolvedTopColor,
-              bottomColor: themed.resolvedBottomColor,
+              lineColor: currentThemed.resolvedLineColor,
+              topColor: currentThemed.resolvedTopColor,
+              bottomColor: currentThemed.resolvedBottomColor,
               lineWidth: 2,
               priceLineVisible: !sparkline,
               lastValueVisible: !sparkline,
             })
           : chart.addSeries(CandlestickSeries, {
-              upColor: colors['colors_button_buy'],
-              downColor: colors['colors_button_sell'],
-              borderUpColor: colors['colors_button_buy'],
-              borderDownColor: colors['colors_button_sell'],
-              wickUpColor: colors['colors_button_buy'],
-              wickDownColor: colors['colors_button_sell'],
+              upColor: currentColors['colors_button_buy'],
+              downColor: currentColors['colors_button_sell'],
+              borderUpColor: currentColors['colors_button_buy'],
+              borderDownColor: currentColors['colors_button_sell'],
+              wickUpColor: currentColors['colors_button_buy'],
+              wickDownColor: currentColors['colors_button_sell'],
               priceLineVisible: !sparkline,
               lastValueVisible: !sparkline,
             });
@@ -209,8 +233,10 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
       if (candlesDataRef.current.length > 0) {
         applySeriesData(series, candlesDataRef.current, chartType);
       }
+      bumpViewportRef.current();
 
-      chart.timeScale().subscribeVisibleLogicalRangeChange(bumpViewport);
+      const handleVisibleRangeChange = () => bumpViewportRef.current();
+      chart.timeScale().subscribeVisibleLogicalRangeChange(handleVisibleRangeChange);
 
       const resizeObserver = new ResizeObserver((entries) => {
         const entry = entries[0];
@@ -218,27 +244,65 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
         const { width, height } = entry.contentRect;
         if (width > 0 && height > 0) {
           chartRef.current.applyOptions({ width, height });
-          bumpViewport();
+          bumpViewportRef.current();
         }
       });
 
       resizeObserver.observe(container);
 
       return () => {
+        chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleVisibleRangeChange);
         resizeObserver.disconnect();
         priceLinesRef.current = [];
         chart.remove();
         chartRef.current = null;
         seriesRef.current = null;
       };
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [
-      chartType,
-      sparkline,
-      colors,
-      themed,
-      bumpViewport,
-    ]);
+    }, [chartType, sparkline]);
+
+    // Met à jour les couleurs du graphique et de la série sans recréer l'instance
+    useEffect(() => {
+      const chart = chartRef.current;
+      const series = seriesRef.current;
+      if (!chart || !series) return;
+
+      chart.applyOptions({
+        layout: {
+          background: {
+            type: ColorType.Solid,
+            color: themed.chartBg,
+          },
+          textColor: themed.textColor,
+        },
+        grid: {
+          vertLines: { visible: !sparkline, color: themed.gridColor },
+          horzLines: { visible: !sparkline, color: themed.gridColor },
+        },
+        timeScale: {
+          borderColor: themed.borderColor,
+        },
+        rightPriceScale: {
+          borderColor: themed.borderColor,
+        },
+      });
+
+      if (chartType === 'area') {
+        series.applyOptions({
+          lineColor: themed.resolvedLineColor,
+          topColor: themed.resolvedTopColor,
+          bottomColor: themed.resolvedBottomColor,
+        });
+      } else {
+        series.applyOptions({
+          upColor: colors['colors_button_buy'],
+          downColor: colors['colors_button_sell'],
+          borderUpColor: colors['colors_button_buy'],
+          borderDownColor: colors['colors_button_sell'],
+          wickUpColor: colors['colors_button_buy'],
+          wickDownColor: colors['colors_button_sell'],
+        });
+      }
+    }, [themed, colors, chartType, sparkline]);
 
     // Synchronise les lignes de prix des positions ouvertes sur la série active
     useEffect(() => {
@@ -265,7 +329,7 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
             lineWidth: 1,
             lineStyle: LineStyle.Dashed,
             axisLabelVisible: true,
-            title: `${pos.direction} Entry`,
+            title: `${pos.direction} Entry · $${formatUsdPrice(pos.entryPrice)}`,
           });
           priceLinesRef.current.push(entryLine);
         }
@@ -281,7 +345,7 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
             lineWidth: 1,
             lineStyle: LineStyle.Dotted,
             axisLabelVisible: true,
-            title: 'TP',
+            title: `TP · $${formatUsdPrice(pos.takeProfit)}`,
           });
           priceLinesRef.current.push(tpLine);
         }
@@ -297,7 +361,7 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
             lineWidth: 1,
             lineStyle: LineStyle.Dotted,
             axisLabelVisible: true,
-            title: 'SL',
+            title: `SL · $${formatUsdPrice(pos.stopLoss)}`,
           });
           priceLinesRef.current.push(slLine);
         }
@@ -341,6 +405,42 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
       setInlineEditor(null);
     }, [setInlineEditor]);
 
+    // Raccourcis clavier standards : Échap (annuler / crosshair) et Suppr/Backspace (supprimer)
+    useEffect(() => {
+      if (sparkline) return;
+      const handleKeyDown = (e: KeyboardEvent) => {
+        const target = e.target as HTMLElement | null;
+        const isEditableTarget =
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.isContentEditable);
+
+        if (e.key === 'Escape') {
+          const handled = cancelActiveAction();
+          if (!handled && activeTool !== 'crosshair') {
+            onSelectTool?.('crosshair');
+          }
+          return;
+        }
+
+        if ((e.key === 'Delete' || e.key === 'Backspace') && !isEditableTarget) {
+          if (deleteSelectedDrawing()) {
+            e.preventDefault();
+          }
+        }
+      };
+
+      window.addEventListener('keydown', handleKeyDown);
+      return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [
+      sparkline,
+      activeTool,
+      onSelectTool,
+      cancelActiveAction,
+      deleteSelectedDrawing,
+    ]);
+
     return (
       <View style={[styles.container, themed.containerThemeStyle]}>
         {loading ? (
@@ -358,12 +458,17 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
         />
 
         <ChartDrawingOverlay
+          viewportTick={viewportTick}
           isDrawingActive={isDrawingActive}
+          isDraggingDrawing={isDraggingDrawing}
+          selectedDrawingId={selectedDrawingId}
           drawings={drawings}
           currentScreenDraft={currentScreenDraft}
           inlineEditor={inlineEditor}
           livePencilPathRef={livePencilPathRef}
           getScreenCoordinates={getScreenCoordinates}
+          onStartDragDrawing={startDragDrawing}
+          onStartEditText={startEditText}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}

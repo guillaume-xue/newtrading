@@ -263,6 +263,25 @@ export const AppFooter: React.FC<AppFooterProps> = React.memo(
                   {activeThemeLabel}
                 </Text>
               </Text>
+              <Text
+                style={[
+                  styles.metaSeparator,
+                  themed.metaSeparatorThemeStyle,
+                ]}
+              >
+                |
+              </Text>
+              <Text
+                style={[
+                  styles.metaText,
+                  themed.metaTextThemeStyle,
+                ]}
+              >
+                Graphiques par{' '}
+                <Text style={themed.metaValueStyle}>
+                  TradingView
+                </Text>
+              </Text>
             </View>
           </View>
         </View>

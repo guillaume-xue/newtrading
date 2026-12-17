@@ -136,8 +136,7 @@ export function resolveAppFooterThemeStyle(
     primitives['typography_font size_font-size-18'] ?? 18;
   const fontSize14 =
     primitives['typography_font size_font-size-14'] ?? 14;
-  const fontSize13 =
-    primitives['typography_font size_font-size-13'] ?? 13;
+  const fontSize13 = 13;
   const fontSize12 =
     primitives['typography_font size_font-size-12'] ?? 12;
 
