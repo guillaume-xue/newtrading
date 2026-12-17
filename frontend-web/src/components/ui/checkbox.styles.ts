@@ -40,7 +40,7 @@ export function resolveCheckboxThemeStyle(
       opacity: checked ? 1 : 0,
       // Icône rendue en blanc une fois cochée
       filter: 'brightness(0) invert(1)',
-    } as ViewStyle,
+    },
     labelStyle: {
       color: colors['colors_checklist_text'],
       marginLeft: labelGap,
