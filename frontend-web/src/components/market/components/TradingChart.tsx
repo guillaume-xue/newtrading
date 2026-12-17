@@ -30,6 +30,7 @@ import {
   tradingChartStyles as styles,
 } from './trading-chart.styles';
 import { useTradingChartData } from '@/hooks/useTradingChartData';
+import { formatUsdPrice } from '@/utils/marketFormatters';
 
 /* ============================================================================
  * Types publics
@@ -232,6 +233,7 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
       if (candlesDataRef.current.length > 0) {
         applySeriesData(series, candlesDataRef.current, chartType);
       }
+      bumpViewportRef.current();
 
       const handleVisibleRangeChange = () => bumpViewportRef.current();
       chart.timeScale().subscribeVisibleLogicalRangeChange(handleVisibleRangeChange);
@@ -249,6 +251,7 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
       resizeObserver.observe(container);
 
       return () => {
+        chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleVisibleRangeChange);
         resizeObserver.disconnect();
         priceLinesRef.current = [];
         chart.remove();
@@ -326,7 +329,7 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
             lineWidth: 1,
             lineStyle: LineStyle.Dashed,
             axisLabelVisible: true,
-            title: `${pos.direction} Entry`,
+            title: `${pos.direction} Entry · $${formatUsdPrice(pos.entryPrice)}`,
           });
           priceLinesRef.current.push(entryLine);
         }
@@ -342,7 +345,7 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
             lineWidth: 1,
             lineStyle: LineStyle.Dotted,
             axisLabelVisible: true,
-            title: 'TP',
+            title: `TP · $${formatUsdPrice(pos.takeProfit)}`,
           });
           priceLinesRef.current.push(tpLine);
         }
@@ -358,7 +361,7 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
             lineWidth: 1,
             lineStyle: LineStyle.Dotted,
             axisLabelVisible: true,
-            title: 'SL',
+            title: `SL · $${formatUsdPrice(pos.stopLoss)}`,
           });
           priceLinesRef.current.push(slLine);
         }
