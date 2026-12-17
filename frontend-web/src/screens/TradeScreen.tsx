@@ -120,6 +120,7 @@ const TradeScreenContent: React.FC = () => {
             themeMode={isDark ? 'dark' : 'light'}
             chartType={chartType}
             activeTool={activeTool}
+            onSelectTool={setActiveTool}
             selectedRange={selectedRange}
             liveQuote={latestLiveQuote}
             onPriceChange={handleChartPriceChange}

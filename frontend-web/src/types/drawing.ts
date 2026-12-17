@@ -25,8 +25,8 @@ export interface FreehandDrawing {
 export interface ShapeDrawing {
   id: string;
   type: 'shape';
-  p1: BaseDrawingPoint;
-  p2: BaseDrawingPoint;
+  /** 5 points du motif XABCD : [X, A, B, C, D]. */
+  points: BaseDrawingPoint[];
 }
 
 export interface FiboDrawing {
