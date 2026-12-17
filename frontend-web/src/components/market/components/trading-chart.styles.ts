@@ -222,6 +222,7 @@ export function buildChartBaseOptions(params: {
       },
       textColor: params.textColor,
       fontSize: 12,
+      attributionLogo: false,
     },
     grid: {
       vertLines: { visible: !params.sparkline, color: params.gridColor },

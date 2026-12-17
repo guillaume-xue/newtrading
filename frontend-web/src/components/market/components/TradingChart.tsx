@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { View, ActivityIndicator } from 'react-native';
 import {
   createChart,
+  ColorType,
   IChartApi,
   IPriceLine,
   CandlestickData,
@@ -163,41 +164,53 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
       [isDrawingActive, inlineEditor, disableZoom, sparkline]
     );
 
+    const themedRef = useRef(themed);
+    themedRef.current = themed;
+    const colorsRef = useRef(colors);
+    colorsRef.current = colors;
+    const interactionOptionsRef = useRef(interactionOptions);
+    interactionOptionsRef.current = interactionOptions;
+    const bumpViewportRef = useRef(bumpViewport);
+    bumpViewportRef.current = bumpViewport;
+
     useEffect(() => {
       const container = chartContainerRef.current;
       if (!container) return;
+
+      const currentThemed = themedRef.current;
+      const currentColors = colorsRef.current;
 
       const chart = createChart(
         container,
         buildChartBaseOptions({
           width: container.clientWidth || DEFAULT_CHART_WIDTH,
           height: container.clientHeight || DEFAULT_CHART_HEIGHT,
-          chartBg: themed.chartBg,
-          textColor: themed.textColor,
-          gridColor: themed.gridColor,
-          borderColor: themed.borderColor,
+          chartBg: currentThemed.chartBg,
+          textColor: currentThemed.textColor,
+          gridColor: currentThemed.gridColor,
+          borderColor: currentThemed.borderColor,
           sparkline,
-          interactionOptions,
+          interactionOptions: interactionOptionsRef.current,
         })
       );
 
       const series: TradingChartSeriesApi =
         chartType === 'area'
           ? chart.addSeries(AreaSeries, {
-              lineColor: themed.resolvedLineColor,
-              topColor: themed.resolvedTopColor,
-              bottomColor: themed.resolvedBottomColor,
+              lineColor: currentThemed.resolvedLineColor,
+              topColor: currentThemed.resolvedTopColor,
+              bottomColor: currentThemed.resolvedBottomColor,
               lineWidth: 2,
               priceLineVisible: !sparkline,
               lastValueVisible: !sparkline,
             })
           : chart.addSeries(CandlestickSeries, {
-              upColor: colors['colors_button_buy'],
-              downColor: colors['colors_button_sell'],
-              borderUpColor: colors['colors_button_buy'],
-              borderDownColor: colors['colors_button_sell'],
-              wickUpColor: colors['colors_button_buy'],
-              wickDownColor: colors['colors_button_sell'],
+              upColor: currentColors['colors_button_buy'],
+              downColor: currentColors['colors_button_sell'],
+              borderUpColor: currentColors['colors_button_buy'],
+              borderDownColor: currentColors['colors_button_sell'],
+              wickUpColor: currentColors['colors_button_buy'],
+              wickDownColor: currentColors['colors_button_sell'],
               priceLineVisible: !sparkline,
               lastValueVisible: !sparkline,
             });
@@ -210,7 +223,8 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
         applySeriesData(series, candlesDataRef.current, chartType);
       }
 
-      chart.timeScale().subscribeVisibleLogicalRangeChange(bumpViewport);
+      const handleVisibleRangeChange = () => bumpViewportRef.current();
+      chart.timeScale().subscribeVisibleLogicalRangeChange(handleVisibleRangeChange);
 
       const resizeObserver = new ResizeObserver((entries) => {
         const entry = entries[0];
@@ -218,7 +232,7 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
         const { width, height } = entry.contentRect;
         if (width > 0 && height > 0) {
           chartRef.current.applyOptions({ width, height });
-          bumpViewport();
+          bumpViewportRef.current();
         }
       });
 
@@ -231,14 +245,51 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
         chartRef.current = null;
         seriesRef.current = null;
       };
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [
-      chartType,
-      sparkline,
-      colors,
-      themed,
-      bumpViewport,
-    ]);
+    }, [chartType, sparkline]);
+
+    // Met à jour les couleurs du graphique et de la série sans recréer l'instance
+    useEffect(() => {
+      const chart = chartRef.current;
+      const series = seriesRef.current;
+      if (!chart || !series) return;
+
+      chart.applyOptions({
+        layout: {
+          background: {
+            type: ColorType.Solid,
+            color: themed.chartBg,
+          },
+          textColor: themed.textColor,
+        },
+        grid: {
+          vertLines: { visible: !sparkline, color: themed.gridColor },
+          horzLines: { visible: !sparkline, color: themed.gridColor },
+        },
+        timeScale: {
+          borderColor: themed.borderColor,
+        },
+        rightPriceScale: {
+          borderColor: themed.borderColor,
+        },
+      });
+
+      if (chartType === 'area') {
+        series.applyOptions({
+          lineColor: themed.resolvedLineColor,
+          topColor: themed.resolvedTopColor,
+          bottomColor: themed.resolvedBottomColor,
+        });
+      } else {
+        series.applyOptions({
+          upColor: colors['colors_button_buy'],
+          downColor: colors['colors_button_sell'],
+          borderUpColor: colors['colors_button_buy'],
+          borderDownColor: colors['colors_button_sell'],
+          wickUpColor: colors['colors_button_buy'],
+          wickDownColor: colors['colors_button_sell'],
+        });
+      }
+    }, [themed, colors, chartType, sparkline]);
 
     // Synchronise les lignes de prix des positions ouvertes sur la série active
     useEffect(() => {
