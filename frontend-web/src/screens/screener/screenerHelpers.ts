@@ -3,7 +3,7 @@ import {
   ScreenerItem,
   SortField,
   SortOrder,
-} from '@/components/features/market/components/tables/ScreenerTable';
+} from '@/components/market/components/tables/ScreenerTable';
 
 export type AssetCategory = 'TOUT' | 'ACTIONS' | 'CRYPTO' | 'INDICES';
 export type MarketCategory = Exclude<AssetCategory, 'TOUT'>;

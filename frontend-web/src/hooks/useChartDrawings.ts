@@ -52,6 +52,7 @@ export const useChartDrawings = ({
     x2: number;
     y2: number;
     type: ChartTool;
+    points?: { x: number; y: number }[];
   } | null>(null);
 
   const [inlineEditor, setInlineEditor] = useState<{
@@ -522,65 +523,12 @@ export const useChartDrawings = ({
 
       if (activeTool === 'line' || activeTool === 'fibo' || activeTool === 'shape') return;
 
-      if (activeTool === 'shape' && xabcdPoints.length > 0) {
-        setCurrentScreenDraft({
-          x1: xabcdPoints[0].x,
-          y1: xabcdPoints[0].y,
-          x2: x,
-          y2: y,
-          type: 'shape',
-          points: [
-            ...xabcdPoints.map((p) => ({ x: p.x, y: p.y })),
-            { x, y },
-          ],
-        });
-        return;
-      }
-
       if (dragStart) {
-        const rect = e.currentTarget.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
-        const endMarketPoint = getMarketPoint(x, y);
-
-        if (
-          endMarketPoint &&
-          Math.hypot(x - dragStart.x, y - dragStart.y) > MIN_DRAG_DISTANCE_PX
-        ) {
-          let drawing: MarketDrawing | null = null;
-          if (activeTool === 'line') {
-            drawing = {
-              id: `line-${Date.now()}`,
-              type: 'line',
-              p1: dragStart.point,
-              p2: endMarketPoint,
-            };
-          } else if (activeTool === 'shape') {
-            drawing = {
-              id: `shape-${Date.now()}`,
-              type: 'shape',
-              p1: dragStart.point,
-              p2: endMarketPoint,
-            };
-          } else if (activeTool === 'fibo') {
-            drawing = {
-              id: `fibo-${Date.now()}`,
-              type: 'fibo',
-              p1: dragStart.point,
-              p2: endMarketPoint,
-            };
-          }
-          if (drawing) {
-            updateDrawings((prev) => [...prev, drawing]);
-            setSelectedDrawingId(drawing.id);
-            onDrawingComplete?.();
-          }
-        }
         setDragStart(null);
         setCurrentScreenDraft(null);
       }
     },
-    [activeTool, inlineEditor, dragStart, getMarketPoint, updateDrawings]
+    [activeTool, inlineEditor, dragStart]
   );
 
   return {
