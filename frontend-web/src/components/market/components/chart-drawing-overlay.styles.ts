@@ -98,6 +98,12 @@ export function resolveOverlayContainerStyle(
   };
 }
 
+export const ANNOTATION_FONT_SIZE = 18;
+export const ANNOTATION_FONT_WEIGHT = 600;
+const INLINE_INPUT_PADDING_X = 10;
+const INLINE_INPUT_PADDING_Y = 6;
+const INLINE_INPUT_BORDER_WIDTH = 1.5;
+
 /** Style du conteneur positionné de l'éditeur textuel flottant. */
 export function resolveInlineEditorWrapperStyle(
   screenX: number,
@@ -105,8 +111,8 @@ export function resolveInlineEditorWrapperStyle(
 ): React.CSSProperties {
   return {
     position: 'absolute',
-    left: screenX,
-    top: screenY - 14,
+    left: screenX - (INLINE_INPUT_PADDING_X + INLINE_INPUT_BORDER_WIDTH),
+    top: screenY - (INLINE_INPUT_PADDING_Y + INLINE_INPUT_BORDER_WIDTH),
     zIndex: 40,
     pointerEvents: 'auto',
   };
@@ -118,15 +124,17 @@ export function resolveInlineInputStyle(
 ): React.CSSProperties {
   return {
     backgroundColor: palette.editorBg,
-    border: `1.5px solid ${palette.primaryStroke}`,
+    border: `${INLINE_INPUT_BORDER_WIDTH}px solid ${palette.primaryStroke}`,
     borderRadius: 4,
-    padding: '4px 8px',
-    fontSize: 13,
-    fontWeight: 600,
+    padding: `${INLINE_INPUT_PADDING_Y}px ${INLINE_INPUT_PADDING_X}px`,
+    fontSize: ANNOTATION_FONT_SIZE,
+    fontWeight: ANNOTATION_FONT_WEIGHT,
+    fontFamily: 'inherit',
+    lineHeight: 1,
     color: palette.textColor,
     outline: 'none',
     boxShadow: palette.editorShadow,
-    minWidth: 140,
+    minWidth: 200,
   };
 }
 

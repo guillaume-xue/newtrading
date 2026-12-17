@@ -53,6 +53,8 @@ export interface TradingChartProps {
   chartType?: 'candlestick' | 'area';
   /** Outil de dessin ou curseur actif. */
   activeTool?: ChartTool;
+  /** Callback pour réinitialiser ou changer l'outil actif (ex. touche Échap). */
+  onSelectTool?: (tool: ChartTool) => void;
   /** Désactive le zoom et le défilement du graphique. */
   disableZoom?: boolean;
   /** Plage temporelle visible sur l'axe des abscisses. */
@@ -93,6 +95,7 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
     themeMode,
     chartType = 'candlestick',
     activeTool = 'crosshair',
+    onSelectTool,
     disableZoom = false,
     selectedRange = '1D',
     sparkline = false,
@@ -127,7 +130,7 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
     const candlesDataRef = useRef<CandlestickData[]>([]);
     const priceLinesRef = useRef<IPriceLine[]>([]);
 
-    const [, setViewportTick] = useState(0);
+    const [viewportTick, setViewportTick] = useState(0);
 
     const bumpViewport = useCallback(() => {
       setViewportTick((tick) => tick + 1);
@@ -137,18 +140,25 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
 
     const {
       drawings,
+      selectedDrawingId,
+      isDraggingDrawing,
       currentScreenDraft,
       inlineEditor,
       livePencilPathRef,
       setInlineEditor,
       commitInlineText,
       getScreenCoordinates,
+      startDragDrawing,
+      startEditText,
+      deleteSelectedDrawing,
+      cancelActiveAction,
       handleMouseDown,
       handleMouseMove,
       handleMouseUp,
     } = useChartDrawings({
       chartRef,
       seriesRef,
+      symbol: cleanSymbol,
       activeTool,
       onDrawingsChange,
     });
@@ -156,12 +166,12 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
     const interactionOptions = useMemo(
       () =>
         resolveChartInteractionOptions({
-          isDrawingActive,
+          isDrawingActive: isDrawingActive || isDraggingDrawing,
           hasInlineEditor: Boolean(inlineEditor),
           disableZoom,
           sparkline,
         }),
-      [isDrawingActive, inlineEditor, disableZoom, sparkline]
+      [isDrawingActive, isDraggingDrawing, inlineEditor, disableZoom, sparkline]
     );
 
     const themedRef = useRef(themed);
@@ -392,6 +402,42 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
       setInlineEditor(null);
     }, [setInlineEditor]);
 
+    // Raccourcis clavier standards : Échap (annuler / crosshair) et Suppr/Backspace (supprimer)
+    useEffect(() => {
+      if (sparkline) return;
+      const handleKeyDown = (e: KeyboardEvent) => {
+        const target = e.target as HTMLElement | null;
+        const isEditableTarget =
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.isContentEditable);
+
+        if (e.key === 'Escape') {
+          const handled = cancelActiveAction();
+          if (!handled && activeTool !== 'crosshair') {
+            onSelectTool?.('crosshair');
+          }
+          return;
+        }
+
+        if ((e.key === 'Delete' || e.key === 'Backspace') && !isEditableTarget) {
+          if (deleteSelectedDrawing()) {
+            e.preventDefault();
+          }
+        }
+      };
+
+      window.addEventListener('keydown', handleKeyDown);
+      return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [
+      sparkline,
+      activeTool,
+      onSelectTool,
+      cancelActiveAction,
+      deleteSelectedDrawing,
+    ]);
+
     return (
       <View style={[styles.container, themed.containerThemeStyle]}>
         {loading ? (
@@ -409,12 +455,17 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
         />
 
         <ChartDrawingOverlay
+          viewportTick={viewportTick}
           isDrawingActive={isDrawingActive}
+          isDraggingDrawing={isDraggingDrawing}
+          selectedDrawingId={selectedDrawingId}
           drawings={drawings}
           currentScreenDraft={currentScreenDraft}
           inlineEditor={inlineEditor}
           livePencilPathRef={livePencilPathRef}
           getScreenCoordinates={getScreenCoordinates}
+          onStartDragDrawing={startDragDrawing}
+          onStartEditText={startEditText}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}

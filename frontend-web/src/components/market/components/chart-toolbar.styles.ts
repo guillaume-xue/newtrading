@@ -56,7 +56,7 @@ export const CHART_TOOLS: readonly ChartToolDefinition[] = [
   { id: 'line', icon: lineIcon, label: 'Ligne' },
   { id: 'trendline', icon: pencilIcon, label: 'Tracé' },
   { id: 'text', icon: textIcon, label: 'Texte' },
-  { id: 'shape', icon: polygonIcon, label: 'Formes' },
+  { id: 'shape', icon: polygonIcon, label: 'Motif XABCD' },
   { id: 'fibo', icon: fibonaciLineIcon, label: 'Fibonacci' },
 ] as const;
 
