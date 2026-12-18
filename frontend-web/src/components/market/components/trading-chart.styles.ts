@@ -34,6 +34,9 @@ export interface ResolvedTradingChartTheme {
   gridColor: string;
   borderColor: string;
   loadingIndicatorColor: string;
+  replayCutLineColor: string;
+  replayPastelUpColor: string;
+  replayPastelDownColor: string;
   containerThemeStyle: ViewStyle;
   overlayThemeStyle: ViewStyle;
   canvasContainerStyle: React.CSSProperties;
@@ -125,6 +128,35 @@ export function applySeriesData(
   }
 
   (series as ISeriesApi<'Candlestick'>).setData([...candles]);
+}
+
+/**
+ * Prépare les bougies pour le mode Bar Replay :
+ * - À gauche et jusqu'à `replayIndex` : bougies nettes et saturées.
+ * - À droite de `replayIndex` : bougies conservées mais estompées (pastel vert/rose).
+ */
+export function buildReplayCandles(
+  candles: readonly CandlestickData[],
+  replayIndex: number,
+  pastelUpColor: string,
+  pastelDownColor: string
+): CandlestickData[] {
+  if (candles.length === 0) return [];
+  const clampedIndex = Math.max(0, Math.min(candles.length - 1, replayIndex));
+
+  return candles.map((candle, index) => {
+    if (index <= clampedIndex) {
+      return candle;
+    }
+    const isUp = candle.close >= candle.open;
+    const fadedColor = isUp ? pastelUpColor : pastelDownColor;
+    return {
+      ...candle,
+      color: fadedColor,
+      borderColor: fadedColor,
+      wickColor: fadedColor,
+    };
+  });
 }
 
 /** Met à jour la série graphique avec une cotation temps réel. */
@@ -283,6 +315,13 @@ export function resolveTradingChartTheme(params: {
     gridColor,
     borderColor,
     loadingIndicatorColor: params.colors['colors_badge_primary-action-bg'],
+    replayCutLineColor: effectiveIsDark ? '#3B82F6' : '#2563EB',
+    replayPastelUpColor: effectiveIsDark
+      ? 'rgba(74, 222, 128, 0.25)'
+      : 'rgba(34, 197, 94, 0.25)',
+    replayPastelDownColor: effectiveIsDark
+      ? 'rgba(251, 113, 133, 0.25)'
+      : 'rgba(244, 63, 94, 0.25)',
     containerThemeStyle: {
       backgroundColor: chartBg,
     },
@@ -319,3 +358,35 @@ export const tradingChartStyles = StyleSheet.create({
     alignItems: 'center',
   } as ViewStyle,
 });
+
+export const replayCutLineStyle: React.CSSProperties = {
+  position: 'absolute',
+  top: 0,
+  bottom: 28,
+  width: 14,
+  transform: 'translateX(-7px)',
+  display: 'flex',
+  justifyContent: 'center',
+  zIndex: 15,
+};
+
+export const replayCutLineBarStyle: React.CSSProperties = {
+  width: 2,
+  height: '100%',
+  pointerEvents: 'none',
+};
+
+export const replayCutBadgeStyle: React.CSSProperties = {
+  position: 'absolute',
+  top: 8,
+  left: '50%',
+  transform: 'translateX(-50%)',
+  width: 24,
+  height: 24,
+  borderRadius: 9999,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  color: '#FFFFFF',
+  boxShadow: '0 2px 6px rgba(0, 0, 0, 0.25)',
+};

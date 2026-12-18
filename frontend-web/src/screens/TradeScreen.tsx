@@ -6,6 +6,7 @@ import { View, StyleSheet, LayoutChangeEvent } from 'react-native';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { TradingChart } from '@/components/market/components/TradingChart';
 import { ChartToolbar } from '@/components/market/components/ChartToolbar';
+import { BarReplayOverlay } from '@/components/market/components/BarReplayOverlay';
 import { CreateAlertModal } from '@/components/market/components/CreateAlertModal';
 import { useTradeWorkspace } from '@/hooks/useTradeWorkspace';
 import { TradeTickerOverlay } from '@/screens/trade/TradeTickerOverlay';
@@ -25,6 +26,20 @@ const TradeScreenContent: React.FC = () => {
     setSelectedRange,
     chartType,
     toggleChartType,
+    isReplayMode,
+    isReplaySelecting,
+    toggleReplayMode,
+    commitReplayCut,
+    isReplayPlaying,
+    replaySpeedMs,
+    setReplaySpeedMs,
+    replayIndex,
+    setReplayIndex,
+    replayTotalCandles,
+    toggleReplayPlay,
+    stepReplayForward,
+    stepReplayBackward,
+    handleReplayHistoryLoad,
     chartAreaBounds,
     handleChartAreaLayout,
     activeRightTab,
@@ -77,6 +92,8 @@ const TradeScreenContent: React.FC = () => {
         onSelectRange={setSelectedRange}
         chartType={chartType}
         onToggleChartType={toggleChartType}
+        isReplayMode={isReplayMode}
+        onToggleReplayMode={toggleReplayMode}
         onAlertPress={openAlertsPanel}
       />
 
@@ -124,6 +141,24 @@ const TradeScreenContent: React.FC = () => {
             selectedRange={selectedRange}
             liveQuote={latestLiveQuote}
             onPriceChange={handleChartPriceChange}
+            isReplayMode={isReplayMode}
+            isReplaySelecting={isReplaySelecting}
+            replayIndex={replayIndex}
+            onReplayIndexChange={setReplayIndex}
+            onReplayCutCommit={commitReplayCut}
+            onHistoryLoad={handleReplayHistoryLoad}
+          />
+
+          <BarReplayOverlay
+            isVisible={isReplayMode}
+            isPlaying={isReplayPlaying}
+            currentIndex={replayIndex}
+            totalCandles={replayTotalCandles}
+            speedMs={replaySpeedMs}
+            onTogglePlay={toggleReplayPlay}
+            onStepForward={stepReplayForward}
+            onStepBackward={stepReplayBackward}
+            onSelectSpeed={setReplaySpeedMs}
           />
         </View>
 

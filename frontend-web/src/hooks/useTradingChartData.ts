@@ -18,6 +18,7 @@ import {
   TradingChartSeriesApi,
   applyLiveQuoteToSeries,
   applySeriesData,
+  buildReplayCandles,
   normalizeMarketCandles,
 } from '../components/market/components/trading-chart.styles';
 
@@ -31,6 +32,12 @@ export interface UseTradingChartDataParams {
   candlesDataRef: React.MutableRefObject<CandlestickData[]>;
   onPriceChange?: (price: number, basePrice?: number) => void;
   onViewportUpdate?: () => void;
+  isReplayMode?: boolean;
+  isReplaySelecting?: boolean;
+  replayIndex?: number;
+  replayPastelUpColor?: string;
+  replayPastelDownColor?: string;
+  onHistoryLoad?: (totalCandles: number) => void;
 }
 
 /**
@@ -47,6 +54,12 @@ export function useTradingChartData({
   candlesDataRef,
   onPriceChange,
   onViewportUpdate,
+  isReplayMode = false,
+  isReplaySelecting = false,
+  replayIndex = 0,
+  replayPastelUpColor,
+  replayPastelDownColor,
+  onHistoryLoad,
 }: UseTradingChartDataParams) {
   const [loading, setLoading] = useState(true);
 
@@ -77,6 +90,7 @@ export function useTradingChartData({
       }
 
       candlesDataRef.current = candles;
+      onHistoryLoad?.(candles.length);
       applySeriesData(seriesRef.current, candles, chartType);
 
       const latestCandle = candles[candles.length - 1];
@@ -105,6 +119,7 @@ export function useTradingChartData({
     candlesDataRef,
     onPriceChange,
     onViewportUpdate,
+    onHistoryLoad,
   ]);
 
   const handleLiveQuote = useCallback(
@@ -128,8 +143,47 @@ export function useTradingChartData({
   useMarketStream({
     symbol: cleanSymbol,
     onPriceUpdate: handleLiveQuote,
-    enabled: !loading && !sparkline,
+    enabled: !loading && !sparkline && !isReplayMode,
   });
+
+  useEffect(() => {
+    if (loading || !seriesRef.current || candlesDataRef.current.length === 0) {
+      return;
+    }
+
+    const fullCandles = candlesDataRef.current;
+    const clampedIndex = Math.max(0, Math.min(fullCandles.length - 1, replayIndex));
+    const displayCandles = isReplayMode
+      ? isReplaySelecting
+        ? buildReplayCandles(
+            fullCandles,
+            clampedIndex,
+            replayPastelUpColor ?? 'rgba(34, 197, 94, 0.25)',
+            replayPastelDownColor ?? 'rgba(244, 63, 94, 0.25)'
+          )
+        : fullCandles.slice(0, clampedIndex + 1)
+      : fullCandles;
+
+    applySeriesData(seriesRef.current, displayCandles, chartType);
+    const latestCandle = isReplayMode
+      ? fullCandles[clampedIndex]
+      : fullCandles[fullCandles.length - 1];
+    const firstCandle = fullCandles[0];
+    onPriceChange?.(latestCandle.close, firstCandle.open);
+    onViewportUpdate?.();
+  }, [
+    loading,
+    isReplayMode,
+    isReplaySelecting,
+    replayIndex,
+    replayPastelUpColor,
+    replayPastelDownColor,
+    chartType,
+    seriesRef,
+    candlesDataRef,
+    onPriceChange,
+    onViewportUpdate,
+  ]);
 
   useEffect(() => {
     if (!chartRef.current || candlesDataRef.current.length === 0) return;

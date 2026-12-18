@@ -5,6 +5,10 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 import { ChartTool } from '@/components/market/components/ChartToolbar';
+import {
+  DEFAULT_REPLAY_SPEED_MS,
+  ReplaySpeedMs,
+} from '@/components/market/components/bar-replay-overlay.styles';
 import { tradeApi, PnLData } from '@/lib/api/tradeApi';
 import { QuoteModel } from '@/lib/api/marketApi';
 import { useMarketStream, StreamStatus } from '@/hooks/useMarketStream';
@@ -45,6 +49,14 @@ export function useTradeWorkspace() {
   const [chartType, setChartType] = useState<'candlestick' | 'area'>(
     'candlestick'
   );
+  const [isReplayMode, setIsReplayMode] = useState(false);
+  const [isReplaySelecting, setIsReplaySelecting] = useState(false);
+  const [isReplayPlaying, setIsReplayPlaying] = useState(false);
+  const [replaySpeedMs, setReplaySpeedMs] = useState<ReplaySpeedMs>(
+    DEFAULT_REPLAY_SPEED_MS
+  );
+  const [replayIndex, setReplayIndex] = useState(0);
+  const [replayTotalCandles, setReplayTotalCandles] = useState(0);
   const [chartAreaBounds, setChartAreaBounds] = useState({
     width: 0,
     height: 0,
@@ -217,6 +229,70 @@ export function useTradeWorkspace() {
     [availableBalance]
   );
 
+  const toggleReplayMode = useCallback(() => {
+    setIsReplayMode((prev) => {
+      const next = !prev;
+      setIsReplayPlaying(false);
+      setIsReplaySelecting(next);
+      if (next && replayTotalCandles > 0) {
+        setReplayIndex(Math.max(0, Math.floor(replayTotalCandles / 2)));
+      }
+      return next;
+    });
+  }, [replayTotalCandles]);
+
+  const commitReplayCut = useCallback((index: number) => {
+    setReplayIndex(index);
+    setIsReplaySelecting(false);
+  }, []);
+
+  const handleReplayHistoryLoad = useCallback((totalCandles: number) => {
+    setReplayTotalCandles(totalCandles);
+    setIsReplayPlaying(false);
+    setIsReplaySelecting(false);
+    setReplayIndex(totalCandles > 0 ? Math.max(0, Math.floor(totalCandles / 2)) : 0);
+  }, []);
+
+  const toggleReplayPlay = useCallback(() => {
+    if (replayTotalCandles <= 0) return;
+    setIsReplayPlaying((prev) => {
+      if (!prev && replayIndex >= replayTotalCandles - 1) {
+        setReplayIndex(0);
+      }
+      return !prev;
+    });
+  }, [replayIndex, replayTotalCandles]);
+
+  const stepReplayForward = useCallback(() => {
+    if (replayTotalCandles <= 0) return;
+    setIsReplayPlaying(false);
+    setReplayIndex((prev) => Math.min(replayTotalCandles - 1, prev + 1));
+  }, [replayTotalCandles]);
+
+  const stepReplayBackward = useCallback(() => {
+    if (replayTotalCandles <= 0) return;
+    setIsReplayPlaying(false);
+    setReplayIndex((prev) => Math.max(0, prev - 1));
+  }, [replayTotalCandles]);
+
+  useEffect(() => {
+    if (!isReplayMode || !isReplayPlaying || replayTotalCandles <= 0) {
+      return;
+    }
+
+    const timer = setInterval(() => {
+      setReplayIndex((prev) => {
+        if (prev >= replayTotalCandles - 1) {
+          setIsReplayPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, replaySpeedMs);
+
+    return () => clearInterval(timer);
+  }, [isReplayMode, isReplayPlaying, replaySpeedMs, replayTotalCandles]);
+
   return {
     symbol,
     searchValue,
@@ -226,6 +302,20 @@ export function useTradeWorkspace() {
     setSelectedRange,
     chartType,
     toggleChartType,
+    isReplayMode,
+    isReplaySelecting,
+    toggleReplayMode,
+    commitReplayCut,
+    isReplayPlaying,
+    replaySpeedMs,
+    setReplaySpeedMs,
+    replayIndex,
+    setReplayIndex,
+    replayTotalCandles,
+    toggleReplayPlay,
+    stepReplayForward,
+    stepReplayBackward,
+    handleReplayHistoryLoad,
     chartAreaBounds,
     handleChartAreaLayout,
     activeRightTab,

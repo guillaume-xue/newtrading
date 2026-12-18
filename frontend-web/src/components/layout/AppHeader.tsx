@@ -52,6 +52,8 @@ export interface AppHeaderProps {
   onSelectRange?: (range: TimeRange) => void;
   chartType?: 'candlestick' | 'area';
   onToggleChartType?: () => void;
+  isReplayMode?: boolean;
+  onToggleReplayMode?: () => void;
   onLoginPress?: () => void;
   onRegisterPress?: () => void;
   onNotificationsPress?: () => void;
@@ -98,6 +100,8 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(
     defaultRange = 'ALL',
     chartType = 'candlestick',
     onToggleChartType,
+    isReplayMode = false,
+    onToggleReplayMode,
     onLoginPress,
     onRegisterPress,
     onNotificationsPress,
@@ -384,6 +388,8 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(
                 onSelectRange={handleSelectTimeRange}
                 chartType={chartType}
                 onToggleChartType={onToggleChartType}
+                isReplayMode={isReplayMode}
+                onToggleReplayMode={onToggleReplayMode}
                 onOpenAlert={handleOpenAlert}
                 colors={colors}
                 dividerColor={dividerColor}
