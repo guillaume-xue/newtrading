@@ -6,6 +6,7 @@ import { View, StyleSheet, LayoutChangeEvent } from 'react-native';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { TradingChart } from '@/components/market/components/TradingChart';
 import { ChartToolbar } from '@/components/market/components/ChartToolbar';
+import { BarReplayOverlay } from '@/components/market/components/BarReplayOverlay';
 import { CreateAlertModal } from '@/components/market/components/CreateAlertModal';
 import { useTradeWorkspace } from '@/hooks/useTradeWorkspace';
 import { TradeTickerOverlay } from '@/screens/trade/TradeTickerOverlay';
@@ -27,6 +28,15 @@ const TradeScreenContent: React.FC = () => {
     toggleChartType,
     isReplayMode,
     toggleReplayMode,
+    isReplayPlaying,
+    replaySpeedMs,
+    setReplaySpeedMs,
+    replayIndex,
+    replayTotalCandles,
+    toggleReplayPlay,
+    stepReplayForward,
+    stepReplayBackward,
+    handleReplayHistoryLoad,
     chartAreaBounds,
     handleChartAreaLayout,
     activeRightTab,
@@ -128,6 +138,21 @@ const TradeScreenContent: React.FC = () => {
             selectedRange={selectedRange}
             liveQuote={latestLiveQuote}
             onPriceChange={handleChartPriceChange}
+            isReplayMode={isReplayMode}
+            replayIndex={replayIndex}
+            onHistoryLoad={handleReplayHistoryLoad}
+          />
+
+          <BarReplayOverlay
+            isVisible={isReplayMode}
+            isPlaying={isReplayPlaying}
+            currentIndex={replayIndex}
+            totalCandles={replayTotalCandles}
+            speedMs={replaySpeedMs}
+            onTogglePlay={toggleReplayPlay}
+            onStepForward={stepReplayForward}
+            onStepBackward={stepReplayBackward}
+            onSelectSpeed={setReplaySpeedMs}
           />
         </View>
 
