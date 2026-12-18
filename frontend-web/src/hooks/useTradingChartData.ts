@@ -31,6 +31,9 @@ export interface UseTradingChartDataParams {
   candlesDataRef: React.MutableRefObject<CandlestickData[]>;
   onPriceChange?: (price: number, basePrice?: number) => void;
   onViewportUpdate?: () => void;
+  isReplayMode?: boolean;
+  replayIndex?: number;
+  onHistoryLoad?: (totalCandles: number) => void;
 }
 
 /**
@@ -47,6 +50,9 @@ export function useTradingChartData({
   candlesDataRef,
   onPriceChange,
   onViewportUpdate,
+  isReplayMode = false,
+  replayIndex = 0,
+  onHistoryLoad,
 }: UseTradingChartDataParams) {
   const [loading, setLoading] = useState(true);
 
@@ -77,6 +83,7 @@ export function useTradingChartData({
       }
 
       candlesDataRef.current = candles;
+      onHistoryLoad?.(candles.length);
       applySeriesData(seriesRef.current, candles, chartType);
 
       const latestCandle = candles[candles.length - 1];
@@ -105,6 +112,7 @@ export function useTradingChartData({
     candlesDataRef,
     onPriceChange,
     onViewportUpdate,
+    onHistoryLoad,
   ]);
 
   const handleLiveQuote = useCallback(
@@ -128,8 +136,34 @@ export function useTradingChartData({
   useMarketStream({
     symbol: cleanSymbol,
     onPriceUpdate: handleLiveQuote,
-    enabled: !loading && !sparkline,
+    enabled: !loading && !sparkline && !isReplayMode,
   });
+
+  useEffect(() => {
+    if (loading || !seriesRef.current || candlesDataRef.current.length === 0) {
+      return;
+    }
+
+    const fullCandles = candlesDataRef.current;
+    const visibleCandles = isReplayMode
+      ? fullCandles.slice(0, Math.max(1, Math.min(fullCandles.length, replayIndex + 1)))
+      : fullCandles;
+
+    applySeriesData(seriesRef.current, visibleCandles, chartType);
+    const latestCandle = visibleCandles[visibleCandles.length - 1];
+    const firstCandle = visibleCandles[0];
+    onPriceChange?.(latestCandle.close, firstCandle.open);
+    onViewportUpdate?.();
+  }, [
+    loading,
+    isReplayMode,
+    replayIndex,
+    chartType,
+    seriesRef,
+    candlesDataRef,
+    onPriceChange,
+    onViewportUpdate,
+  ]);
 
   useEffect(() => {
     if (!chartRef.current || candlesDataRef.current.length === 0) return;

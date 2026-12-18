@@ -76,6 +76,12 @@ export interface TradingChartProps {
   onDrawingsChange?: (hasDrawings: boolean) => void;
   /** Notifie la mise à jour du prix courant (et du prix d'ouverture initial). */
   onPriceChange?: (price: number, basePrice?: number) => void;
+  /** Active le mode Bar Replay (gel du streaming et troncature de l'historique). */
+  isReplayMode?: boolean;
+  /** Index courant de relecture (base 0). */
+  replayIndex?: number;
+  /** Notifie le nombre total de bougies chargées dans l'historique. */
+  onHistoryLoad?: (totalCandles: number) => void;
 }
 
 const DEFAULT_CHART_WIDTH = 900;
@@ -106,6 +112,9 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
     positions = [],
     onDrawingsChange,
     onPriceChange,
+    isReplayMode = false,
+    replayIndex = 0,
+    onHistoryLoad,
   }) => {
     const { theme } = useAppTheme();
     const { colors, isDark } = theme;
@@ -392,6 +401,9 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
       candlesDataRef,
       onPriceChange,
       onViewportUpdate: bumpViewport,
+      isReplayMode,
+      replayIndex,
+      onHistoryLoad,
     });
 
     const handleInlineTextChange = useCallback(
