@@ -45,6 +45,7 @@ export function useTradeWorkspace() {
   const [chartType, setChartType] = useState<'candlestick' | 'area'>(
     'candlestick'
   );
+  const [isReplayMode, setIsReplayMode] = useState(false);
   const [chartAreaBounds, setChartAreaBounds] = useState({
     width: 0,
     height: 0,
@@ -217,6 +218,10 @@ export function useTradeWorkspace() {
     [availableBalance]
   );
 
+  const toggleReplayMode = useCallback(() => {
+    setIsReplayMode((prev) => !prev);
+  }, []);
+
   return {
     symbol,
     searchValue,
@@ -226,6 +231,8 @@ export function useTradeWorkspace() {
     setSelectedRange,
     chartType,
     toggleChartType,
+    isReplayMode,
+    toggleReplayMode,
     chartAreaBounds,
     handleChartAreaLayout,
     activeRightTab,

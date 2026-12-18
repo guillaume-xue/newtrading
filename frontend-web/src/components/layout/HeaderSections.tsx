@@ -18,6 +18,7 @@ import StatsIcon from '@/assets/icons/stats.svg';
 import ChatArrowGrowIcon from '@/assets/icons/chat-arrow-grow.svg';
 import BrightnessIcon from '@/assets/icons/brightness.svg';
 import MoonIcon from '@/assets/icons/moon.svg';
+import ForwardIcon from '@/assets/icons/forward.svg';
 
 import { Button } from '@/components/ui/Button';
 import { SearchBar } from '@/components/ui/SearchBar';
@@ -45,6 +46,8 @@ export interface HeaderChartToolsProps {
   onSelectRange: (range: TimeRange) => void;
   chartType: 'candlestick' | 'area';
   onToggleChartType?: () => void;
+  isReplayMode?: boolean;
+  onToggleReplayMode?: () => void;
   onOpenAlert: () => void;
   colors: ThemeColors;
   dividerColor: string;
@@ -62,6 +65,8 @@ export const HeaderChartTools: React.FC<HeaderChartToolsProps> = React.memo(
     onSelectRange,
     chartType,
     onToggleChartType,
+    isReplayMode = false,
+    onToggleReplayMode,
     onOpenAlert,
     colors,
     dividerColor,
@@ -96,6 +101,27 @@ export const HeaderChartTools: React.FC<HeaderChartToolsProps> = React.memo(
         />
       ),
       [iconCssStyle]
+    );
+
+    const replayIcon = useMemo(
+      () => (
+        <Image
+          src={ForwardIcon}
+          width={14}
+          height={14}
+          alt=""
+          style={
+            isReplayMode
+              ? toNextImageStyle({
+                  filter: iconFilter.includes('invert(1)')
+                    ? 'brightness(0)'
+                    : 'brightness(0) invert(1)',
+                })
+              : iconCssStyle
+          }
+        />
+      ),
+      [isReplayMode, iconFilter, iconCssStyle]
     );
 
     return (
@@ -204,6 +230,25 @@ export const HeaderChartTools: React.FC<HeaderChartToolsProps> = React.memo(
           style={[
             styles.alarmChip,
             { backgroundColor: colors['colors_bg_primary'] },
+          ]}
+          labelStyle={styles.chipText}
+        />
+
+        <VDivider />
+
+        <Button
+          label="Replay"
+          leftIcon={replayIcon}
+          variant={isReplayMode ? 'primary' : 'ghost'}
+          shape="rounded"
+          size="sm"
+          onPress={onToggleReplayMode}
+          accessibilityLabel={
+            isReplayMode ? 'Désactiver le mode Replay' : 'Activer le mode Replay'
+          }
+          style={[
+            styles.alarmChip,
+            !isReplayMode && { backgroundColor: colors['colors_bg_primary'] },
           ]}
           labelStyle={styles.chipText}
         />

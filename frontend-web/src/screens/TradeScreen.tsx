@@ -25,6 +25,8 @@ const TradeScreenContent: React.FC = () => {
     setSelectedRange,
     chartType,
     toggleChartType,
+    isReplayMode,
+    toggleReplayMode,
     chartAreaBounds,
     handleChartAreaLayout,
     activeRightTab,
@@ -77,6 +79,8 @@ const TradeScreenContent: React.FC = () => {
         onSelectRange={setSelectedRange}
         chartType={chartType}
         onToggleChartType={toggleChartType}
+        isReplayMode={isReplayMode}
+        onToggleReplayMode={toggleReplayMode}
         onAlertPress={openAlertsPanel}
       />
 
