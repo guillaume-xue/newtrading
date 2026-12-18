@@ -50,6 +50,7 @@ export function useTradeWorkspace() {
     'candlestick'
   );
   const [isReplayMode, setIsReplayMode] = useState(false);
+  const [isReplaySelecting, setIsReplaySelecting] = useState(false);
   const [isReplayPlaying, setIsReplayPlaying] = useState(false);
   const [replaySpeedMs, setReplaySpeedMs] = useState<ReplaySpeedMs>(
     DEFAULT_REPLAY_SPEED_MS
@@ -232,6 +233,7 @@ export function useTradeWorkspace() {
     setIsReplayMode((prev) => {
       const next = !prev;
       setIsReplayPlaying(false);
+      setIsReplaySelecting(next);
       if (next && replayTotalCandles > 0) {
         setReplayIndex(Math.max(0, Math.floor(replayTotalCandles / 2)));
       }
@@ -239,9 +241,15 @@ export function useTradeWorkspace() {
     });
   }, [replayTotalCandles]);
 
+  const commitReplayCut = useCallback((index: number) => {
+    setReplayIndex(index);
+    setIsReplaySelecting(false);
+  }, []);
+
   const handleReplayHistoryLoad = useCallback((totalCandles: number) => {
     setReplayTotalCandles(totalCandles);
     setIsReplayPlaying(false);
+    setIsReplaySelecting(false);
     setReplayIndex(totalCandles > 0 ? Math.max(0, Math.floor(totalCandles / 2)) : 0);
   }, []);
 
@@ -295,7 +303,9 @@ export function useTradeWorkspace() {
     chartType,
     toggleChartType,
     isReplayMode,
+    isReplaySelecting,
     toggleReplayMode,
+    commitReplayCut,
     isReplayPlaying,
     replaySpeedMs,
     setReplaySpeedMs,

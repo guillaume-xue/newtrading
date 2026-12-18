@@ -33,6 +33,7 @@ export interface UseTradingChartDataParams {
   onPriceChange?: (price: number, basePrice?: number) => void;
   onViewportUpdate?: () => void;
   isReplayMode?: boolean;
+  isReplaySelecting?: boolean;
   replayIndex?: number;
   replayPastelUpColor?: string;
   replayPastelDownColor?: string;
@@ -54,6 +55,7 @@ export function useTradingChartData({
   onPriceChange,
   onViewportUpdate,
   isReplayMode = false,
+  isReplaySelecting = false,
   replayIndex = 0,
   replayPastelUpColor,
   replayPastelDownColor,
@@ -152,12 +154,14 @@ export function useTradingChartData({
     const fullCandles = candlesDataRef.current;
     const clampedIndex = Math.max(0, Math.min(fullCandles.length - 1, replayIndex));
     const displayCandles = isReplayMode
-      ? buildReplayCandles(
-          fullCandles,
-          clampedIndex,
-          replayPastelUpColor ?? 'rgba(34, 197, 94, 0.25)',
-          replayPastelDownColor ?? 'rgba(244, 63, 94, 0.25)'
-        )
+      ? isReplaySelecting
+        ? buildReplayCandles(
+            fullCandles,
+            clampedIndex,
+            replayPastelUpColor ?? 'rgba(34, 197, 94, 0.25)',
+            replayPastelDownColor ?? 'rgba(244, 63, 94, 0.25)'
+          )
+        : fullCandles.slice(0, clampedIndex + 1)
       : fullCandles;
 
     applySeriesData(seriesRef.current, displayCandles, chartType);
@@ -170,6 +174,7 @@ export function useTradingChartData({
   }, [
     loading,
     isReplayMode,
+    isReplaySelecting,
     replayIndex,
     replayPastelUpColor,
     replayPastelDownColor,
