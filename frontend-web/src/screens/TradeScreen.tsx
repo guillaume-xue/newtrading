@@ -27,7 +27,9 @@ const TradeScreenContent: React.FC = () => {
     chartType,
     toggleChartType,
     isReplayMode,
+    isReplaySelecting,
     toggleReplayMode,
+    commitReplayCut,
     isReplayPlaying,
     replaySpeedMs,
     setReplaySpeedMs,
@@ -140,8 +142,10 @@ const TradeScreenContent: React.FC = () => {
             liveQuote={latestLiveQuote}
             onPriceChange={handleChartPriceChange}
             isReplayMode={isReplayMode}
+            isReplaySelecting={isReplaySelecting}
             replayIndex={replayIndex}
             onReplayIndexChange={setReplayIndex}
+            onReplayCutCommit={commitReplayCut}
             onHistoryLoad={handleReplayHistoryLoad}
           />
 

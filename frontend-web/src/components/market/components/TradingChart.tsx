@@ -82,10 +82,14 @@ export interface TradingChartProps {
   onPriceChange?: (price: number, basePrice?: number) => void;
   /** Active le mode Bar Replay (gel du streaming et troncature de l'historique). */
   isReplayMode?: boolean;
+  /** Indique si l'utilisateur est en train de placer la ligne de coupe au survol. */
+  isReplaySelecting?: boolean;
   /** Index courant de relecture (base 0). */
   replayIndex?: number;
   /** Callback appelé lorsque l'utilisateur déplace la ligne de coupe Replay. */
   onReplayIndexChange?: (index: number) => void;
+  /** Callback appelé lorsque l'utilisateur clique pour valider la coupe Replay. */
+  onReplayCutCommit?: (index: number) => void;
   /** Notifie le nombre total de bougies chargées dans l'historique. */
   onHistoryLoad?: (totalCandles: number) => void;
 }
@@ -119,8 +123,10 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
     onDrawingsChange,
     onPriceChange,
     isReplayMode = false,
+    isReplaySelecting = false,
     replayIndex = 0,
     onReplayIndexChange,
+    onReplayCutCommit,
     onHistoryLoad,
   }) => {
     const { theme } = useAppTheme();
@@ -410,6 +416,7 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
       onPriceChange,
       onViewportUpdate: bumpViewport,
       isReplayMode,
+      isReplaySelecting,
       replayIndex,
       replayPastelUpColor: themed.replayPastelUpColor,
       replayPastelDownColor: themed.replayPastelDownColor,
@@ -417,7 +424,7 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
     });
 
     const replayCutX = useMemo(() => {
-      if (!isReplayMode || sparkline || loading) return null;
+      if (!isReplayMode || !isReplaySelecting || sparkline || loading) return null;
       const chart = chartRef.current;
       const candles = candlesDataRef.current;
       if (!chart || candles.length === 0) return null;
@@ -427,7 +434,57 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
       const coord = chart.timeScale().timeToCoordinate(cutCandle.time);
       return coord !== null && Number.isFinite(coord) ? coord : null;
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isReplayMode, replayIndex, viewportTick, loading, sparkline]);
+    }, [isReplayMode, isReplaySelecting, replayIndex, viewportTick, loading, sparkline]);
+
+    useEffect(() => {
+      if (!isReplayMode || !isReplaySelecting || sparkline || loading) return;
+      const container = chartContainerRef.current;
+      if (!container) return;
+
+      const resolveIndexFromClientX = (clientX: number): number | null => {
+        const chart = chartRef.current;
+        const candles = candlesDataRef.current;
+        if (!chart || candles.length === 0) return null;
+        const rect = container.getBoundingClientRect();
+        const x = clientX - rect.left;
+        const logical = chart.timeScale().coordinateToLogical(x);
+        if (logical === null || logical === undefined || !Number.isFinite(logical)) {
+          return null;
+        }
+        return Math.max(0, Math.min(candles.length - 1, Math.round(logical)));
+      };
+
+      const handleMouseMove = (e: MouseEvent) => {
+        const nextIndex = resolveIndexFromClientX(e.clientX);
+        if (nextIndex !== null) {
+          onReplayIndexChange?.(nextIndex);
+        }
+      };
+
+      const handleMouseDown = (e: MouseEvent) => {
+        if (e.button !== 0) return;
+        const nextIndex = resolveIndexFromClientX(e.clientX);
+        if (nextIndex !== null) {
+          e.preventDefault();
+          e.stopPropagation();
+          onReplayCutCommit?.(nextIndex);
+        }
+      };
+
+      container.addEventListener('mousemove', handleMouseMove);
+      container.addEventListener('mousedown', handleMouseDown, { capture: true });
+      return () => {
+        container.removeEventListener('mousemove', handleMouseMove);
+        container.removeEventListener('mousedown', handleMouseDown, { capture: true });
+      };
+    }, [
+      isReplayMode,
+      isReplaySelecting,
+      sparkline,
+      loading,
+      onReplayIndexChange,
+      onReplayCutCommit,
+    ]);
 
     useEffect(() => {
       if (!isDraggingReplayCut) return;
@@ -528,6 +585,13 @@ export const TradingChart: React.FC<TradingChartProps> = React.memo(
         {replayCutX !== null ? (
           <div
             onMouseDown={(e) => {
+              if (e.button !== 0) return;
+              if (isReplaySelecting) {
+                e.preventDefault();
+                e.stopPropagation();
+                onReplayCutCommit?.(replayIndex);
+                return;
+              }
               if (!onReplayIndexChange) return;
               e.preventDefault();
               e.stopPropagation();
