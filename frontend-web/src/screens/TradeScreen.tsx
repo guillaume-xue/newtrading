@@ -32,6 +32,7 @@ const TradeScreenContent: React.FC = () => {
     replaySpeedMs,
     setReplaySpeedMs,
     replayIndex,
+    setReplayIndex,
     replayTotalCandles,
     toggleReplayPlay,
     stepReplayForward,
@@ -140,6 +141,7 @@ const TradeScreenContent: React.FC = () => {
             onPriceChange={handleChartPriceChange}
             isReplayMode={isReplayMode}
             replayIndex={replayIndex}
+            onReplayIndexChange={setReplayIndex}
             onHistoryLoad={handleReplayHistoryLoad}
           />
 
