@@ -74,3 +74,15 @@ flowchart TB
 * **Séparation présentation / accès réseau** : aucun appel `fetch` brut dans les composants UI ; passer systématiquement par les fonctions typées de `src/lib/api/`.
 * **Tokens obligatoires** : toute règle visuelle s'appuie sur `useTheme()` afin de garantir une bascule instantanée et cohérente entre les modes Light et Dark.
 * **Formatage financier homogène** : déléguer le formatage des devises, nombres décimaux et pourcentages aux composants dédiés (`FinancialValue`, `PercentageBadge`, `PortfolioPerformanceBadge`).
+
+---
+
+## 6. Fonctionnalités `/trade` : Mode Bar Replay et raccourcis clavier
+
+* **Mode Bar Replay (`BarReplayOverlay`, `useTradingChartData`)** :
+  * Permet de rejouer l'historique OHLCV bougie par bougie sur `/trade` sans affecter la gestion des ordres, positions et alertes.
+  * **Contrôles** : Play/Pause, pas-à-pas (`Reculer d'une bougie` / `Avancer d'une bougie`), et 4 vitesses de lecture (`3s`, `2s`, `1s` par défaut, `0,5s` par bougie).
+  * Les bougies futures sont affichées en transparence pastel tandis que l'index courant progresse jusqu'à la fin de l'historique.
+* **Raccourcis clavier (`TradingChart`)** :
+  * `Escape` : annule l'action de dessin en cours, ou revient à l'outil `crosshair` si un autre outil est actif.
+  * `Delete` / `Backspace` (hors champ de saisie) : supprime le tracé sélectionné sur le graphique.
