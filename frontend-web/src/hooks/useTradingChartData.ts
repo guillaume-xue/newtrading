@@ -18,6 +18,7 @@ import {
   TradingChartSeriesApi,
   applyLiveQuoteToSeries,
   applySeriesData,
+  buildReplayCandles,
   normalizeMarketCandles,
 } from '../components/market/components/trading-chart.styles';
 
@@ -33,6 +34,8 @@ export interface UseTradingChartDataParams {
   onViewportUpdate?: () => void;
   isReplayMode?: boolean;
   replayIndex?: number;
+  replayPastelUpColor?: string;
+  replayPastelDownColor?: string;
   onHistoryLoad?: (totalCandles: number) => void;
 }
 
@@ -52,6 +55,8 @@ export function useTradingChartData({
   onViewportUpdate,
   isReplayMode = false,
   replayIndex = 0,
+  replayPastelUpColor,
+  replayPastelDownColor,
   onHistoryLoad,
 }: UseTradingChartDataParams) {
   const [loading, setLoading] = useState(true);
@@ -145,19 +150,29 @@ export function useTradingChartData({
     }
 
     const fullCandles = candlesDataRef.current;
-    const visibleCandles = isReplayMode
-      ? fullCandles.slice(0, Math.max(1, Math.min(fullCandles.length, replayIndex + 1)))
+    const clampedIndex = Math.max(0, Math.min(fullCandles.length - 1, replayIndex));
+    const displayCandles = isReplayMode
+      ? buildReplayCandles(
+          fullCandles,
+          clampedIndex,
+          replayPastelUpColor ?? 'rgba(34, 197, 94, 0.25)',
+          replayPastelDownColor ?? 'rgba(244, 63, 94, 0.25)'
+        )
       : fullCandles;
 
-    applySeriesData(seriesRef.current, visibleCandles, chartType);
-    const latestCandle = visibleCandles[visibleCandles.length - 1];
-    const firstCandle = visibleCandles[0];
+    applySeriesData(seriesRef.current, displayCandles, chartType);
+    const latestCandle = isReplayMode
+      ? fullCandles[clampedIndex]
+      : fullCandles[fullCandles.length - 1];
+    const firstCandle = fullCandles[0];
     onPriceChange?.(latestCandle.close, firstCandle.open);
     onViewportUpdate?.();
   }, [
     loading,
     isReplayMode,
     replayIndex,
+    replayPastelUpColor,
+    replayPastelDownColor,
     chartType,
     seriesRef,
     candlesDataRef,

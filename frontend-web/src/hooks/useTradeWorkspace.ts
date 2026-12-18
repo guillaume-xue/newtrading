@@ -300,6 +300,7 @@ export function useTradeWorkspace() {
     replaySpeedMs,
     setReplaySpeedMs,
     replayIndex,
+    setReplayIndex,
     replayTotalCandles,
     toggleReplayPlay,
     stepReplayForward,
