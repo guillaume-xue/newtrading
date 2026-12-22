@@ -10,9 +10,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -113,5 +115,21 @@ class UserChartRepositoryTest {
 
         assertThatThrownBy(() -> userChartRepository.saveAndFlush(duplicate))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("La migration Flyway V4 est présente sur le classpath avec les tables, contraintes et index attendus")
+    void flywayV4MigrationScript_containsExpectedTablesConstraintsAndIndex() throws Exception {
+        ClassPathResource resource = new ClassPathResource("db/migration/V4__create_user_charts_and_drawings.sql");
+        assertThat(resource.exists()).isTrue();
+
+        String sql = resource.getContentAsString(StandardCharsets.UTF_8);
+        assertThat(sql)
+                .contains("CREATE TABLE user_charts")
+                .contains("CREATE TABLE chart_drawings")
+                .contains("uq_user_chart")
+                .contains("ON DELETE CASCADE")
+                .contains("JSONB")
+                .contains("idx_chart_drawings_chart_id");
     }
 }

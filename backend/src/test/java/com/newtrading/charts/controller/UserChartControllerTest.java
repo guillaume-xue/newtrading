@@ -105,12 +105,18 @@ class UserChartControllerTest {
                 .drawings(List.of())
                 .build();
 
+        mockMvc.perform(get("/api/v1/charts"))
+                .andExpect(status().isUnauthorized());
+
         mockMvc.perform(get("/api/v1/charts/AAPL/1D"))
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(put("/api/v1/charts")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(delete("/api/v1/charts/" + UUID.randomUUID()))
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/api/v1/charts/AAPL/1D")
@@ -201,6 +207,11 @@ class UserChartControllerTest {
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
         // Isolation inter-utilisateurs : userB ne voit pas le graphique de userA et ne peut pas le supprimer
+        mockMvc.perform(get("/api/v1/charts")
+                        .header("Authorization", "Bearer " + tokenUserB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+
         mockMvc.perform(get("/api/v1/charts/AAPL/1D")
                         .header("Authorization", "Bearer " + tokenUserB))
                 .andExpect(status().isNotFound())
