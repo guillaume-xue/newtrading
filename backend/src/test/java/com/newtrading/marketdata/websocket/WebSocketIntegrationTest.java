@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.newtrading.alerts.repository.AlertRepository;
 import com.newtrading.auth.repository.UserRepository;
+import com.newtrading.charts.repository.ChartDrawingRepository;
+import com.newtrading.charts.repository.UserChartRepository;
 import com.newtrading.marketdata.dto.QuoteDto;
 import com.newtrading.marketdata.repository.MarketCandleRepository;
 import com.newtrading.marketdata.service.PriceBroadcasterService;
@@ -61,6 +63,12 @@ class WebSocketIntegrationTest {
 
     @MockBean
     private MarketCandleRepository marketCandleRepository;
+
+    @MockBean
+    private UserChartRepository userChartRepository;
+
+    @MockBean
+    private ChartDrawingRepository chartDrawingRepository;
 
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
