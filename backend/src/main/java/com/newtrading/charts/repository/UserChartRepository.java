@@ -31,6 +31,11 @@ public interface UserChartRepository extends JpaRepository<UserChart, UUID> {
     Optional<UserChart> findByIdAndUserId(UUID id, UUID userId);
 
     /**
+     * Compte le nombre total de graphiques sauvegardés par un utilisateur.
+     */
+    long countByUserId(UUID userId);
+
+    /**
      * Supprime le graphique d'un utilisateur pour un actif et une unité de temps donnés.
      */
     void deleteByUserIdAndAssetCodeAndTimeframe(UUID userId, String assetCode, String timeframe);
