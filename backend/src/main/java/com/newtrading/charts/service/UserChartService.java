@@ -28,6 +28,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UserChartService {
 
+    public static final int MAX_DRAWINGS_PER_CHART = 30;
+    public static final int MAX_CHARTS_PER_USER = 5;
+
     private final UserChartRepository userChartRepository;
     private final ChartDrawingRepository chartDrawingRepository;
     private final UserRepository userRepository;
@@ -75,24 +78,41 @@ public class UserChartService {
 
     /**
      * Crée ou met à jour l'état complet d'un graphique utilisateur {@code (assetCode, timeframe)}
-     * en remplaçant atomiquement ses tracés.
+     * en remplaçant atomiquement ses tracés, tout en appliquant les quotas de volumétrie (30 éditions / 5 graphiques).
      */
     @Transactional
     public UserChartDto saveUserChart(UUID userId, SaveUserChartRequest request) {
+        if (request.getDrawings() != null && request.getDrawings().size() > MAX_DRAWINGS_PER_CHART) {
+            throw new BusinessException(
+                    "Quota dépassé : un graphique ne peut contenir plus de 30 éditions",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "CHART_DRAWINGS_QUOTA_EXCEEDED"
+            );
+        }
+
         String normalizedAsset = request.getAssetCode().trim().toUpperCase();
         String normalizedTimeframe = request.getTimeframe().trim();
+
+        // Verrou pessimiste sur l'utilisateur pour sérialiser les sauvegardes concurrentes
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new BusinessException(
+                        "Utilisateur non trouvé",
+                        HttpStatus.NOT_FOUND,
+                        "USER_NOT_FOUND"
+                ));
 
         UserChart chart = userChartRepository
                 .findByUserIdAndAssetCodeAndTimeframe(userId, normalizedAsset, normalizedTimeframe)
                 .orElse(null);
 
         if (chart == null) {
-            User user = userRepository.findById(userId)
-                    .orElseThrow(() -> new BusinessException(
-                            "Utilisateur non trouvé",
-                            HttpStatus.NOT_FOUND,
-                            "USER_NOT_FOUND"
-                    ));
+            if (userChartRepository.countByUserId(userId) >= MAX_CHARTS_PER_USER) {
+                throw new BusinessException(
+                        "Quota dépassé : un utilisateur ne peut sauvegarder plus de 5 graphiques distincts",
+                        HttpStatus.CONFLICT,
+                        "USER_CHARTS_QUOTA_EXCEEDED"
+                );
+            }
             chart = UserChart.builder()
                     .user(user)
                     .assetCode(normalizedAsset)

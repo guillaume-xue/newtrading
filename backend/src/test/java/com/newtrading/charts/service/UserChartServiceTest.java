@@ -20,10 +20,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 
 import java.time.OffsetDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -70,9 +72,10 @@ class UserChartServiceTest {
                         .build()))
                 .build();
 
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(owner));
         when(userChartRepository.findByUserIdAndAssetCodeAndTimeframe(userId, "AAPL", "1D"))
                 .thenReturn(Optional.empty());
-        when(userRepository.findById(userId)).thenReturn(Optional.of(owner));
+        when(userChartRepository.countByUserId(userId)).thenReturn(0L);
         when(userChartRepository.saveAndFlush(any(UserChart.class))).thenAnswer(inv -> {
             UserChart chart = inv.getArgument(0);
             chart.setId(chartId);
@@ -108,6 +111,7 @@ class UserChartServiceTest {
                 .drawings(List.of())
                 .build();
 
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(owner));
         when(userChartRepository.findByUserIdAndAssetCodeAndTimeframe(userId, "NVDA", "4H"))
                 .thenReturn(Optional.of(existing));
         when(userChartRepository.saveAndFlush(existing)).thenReturn(existing);
@@ -116,7 +120,6 @@ class UserChartServiceTest {
 
         assertThat(result.getId()).isEqualTo(chartId);
         assertThat(result.getDrawings()).isEmpty();
-        verify(userRepository, never()).findById(any());
         verify(chartDrawingRepository).deleteByChartId(chartId);
         verify(chartDrawingRepository, never()).saveAll(anyList());
     }
@@ -130,9 +133,7 @@ class UserChartServiceTest {
                 .drawings(List.of())
                 .build();
 
-        when(userChartRepository.findByUserIdAndAssetCodeAndTimeframe(userId, "AAPL", "1D"))
-                .thenReturn(Optional.empty());
-        when(userRepository.findById(userId)).thenReturn(Optional.empty());
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> userChartService.saveUserChart(userId, request))
                 .isInstanceOf(BusinessException.class)
@@ -232,5 +233,97 @@ class UserChartServiceTest {
                     assertThat(be.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
                     assertThat(be.getErrorCode()).isEqualTo("CHART_NOT_FOUND");
                 });
+    }
+
+    @Test
+    @DisplayName("saveUserChart rejette plus de 30 éditions avec 422 et accepte exactement 30 éditions")
+    void saveUserChart_enforcesMax30DrawingsPerChart() {
+        List<ChartDrawingRequest> thirtyOneDrawings = IntStream.range(0, 31)
+                .mapToObj(i -> ChartDrawingRequest.builder()
+                        .toolType("line")
+                        .payload(Map.of("index", i))
+                        .build())
+                .toList();
+
+        SaveUserChartRequest tooManyRequest = SaveUserChartRequest.builder()
+                .assetCode("AAPL")
+                .timeframe("1D")
+                .drawings(thirtyOneDrawings)
+                .build();
+
+        assertThatThrownBy(() -> userChartService.saveUserChart(userId, tooManyRequest))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                    assertThat(be.getErrorCode()).isEqualTo("CHART_DRAWINGS_QUOTA_EXCEEDED");
+                });
+
+        verifyNoInteractions(userRepository, userChartRepository, chartDrawingRepository);
+
+        List<ChartDrawingRequest> thirtyDrawings = thirtyOneDrawings.subList(0, 30);
+        SaveUserChartRequest boundaryRequest = SaveUserChartRequest.builder()
+                .assetCode("AAPL")
+                .timeframe("1D")
+                .drawings(thirtyDrawings)
+                .build();
+
+        UUID chartId = UUID.randomUUID();
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(owner));
+        when(userChartRepository.findByUserIdAndAssetCodeAndTimeframe(userId, "AAPL", "1D"))
+                .thenReturn(Optional.empty());
+        when(userChartRepository.countByUserId(userId)).thenReturn(0L);
+        when(userChartRepository.saveAndFlush(any(UserChart.class))).thenAnswer(inv -> {
+            UserChart chart = inv.getArgument(0);
+            chart.setId(chartId);
+            return chart;
+        });
+        when(chartDrawingRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+
+        UserChartDto saved = userChartService.saveUserChart(userId, boundaryRequest);
+        assertThat(saved.getDrawings()).hasSize(30);
+    }
+
+    @Test
+    @DisplayName("saveUserChart rejette un 6e graphique distinct en 409 mais autorise la mise à jour d'un graphique existant")
+    void saveUserChart_enforcesMax5ChartsPerUser() {
+        SaveUserChartRequest sixthChart = SaveUserChartRequest.builder()
+                .assetCode("TSLA")
+                .timeframe("1D")
+                .drawings(Collections.emptyList())
+                .build();
+
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(owner));
+        when(userChartRepository.findByUserIdAndAssetCodeAndTimeframe(userId, "TSLA", "1D"))
+                .thenReturn(Optional.empty());
+        when(userChartRepository.countByUserId(userId)).thenReturn(5L);
+
+        assertThatThrownBy(() -> userChartService.saveUserChart(userId, sixthChart))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(be.getErrorCode()).isEqualTo("USER_CHARTS_QUOTA_EXCEEDED");
+                });
+
+        verify(userChartRepository, never()).saveAndFlush(any());
+
+        UUID existingId = UUID.randomUUID();
+        UserChart existingChart = UserChart.builder()
+                .id(existingId)
+                .user(owner)
+                .assetCode("AAPL")
+                .timeframe("1D")
+                .build();
+        when(userChartRepository.findByUserIdAndAssetCodeAndTimeframe(userId, "AAPL", "1D"))
+                .thenReturn(Optional.of(existingChart));
+        when(userChartRepository.saveAndFlush(existingChart)).thenReturn(existingChart);
+
+        UserChartDto updated = userChartService.saveUserChart(userId, SaveUserChartRequest.builder()
+                .assetCode("AAPL")
+                .timeframe("1D")
+                .drawings(Collections.emptyList())
+                .build());
+        assertThat(updated.getId()).isEqualTo(existingId);
     }
 }
