@@ -1,11 +1,12 @@
 openapi: 3.0.3
 info:
   title: NewTrading API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     API REST de la plateforme de paper trading et d'analyse de marché **NewTrading**.
     Gère l'authentification JWT, les données de marché (cotations, historiques OHLCV, screener),
-    l'exécution d'ordres simulés avec verrouillage pessimiste et les alertes de prix.
+    l'exécution d'ordres simulés avec verrouillage pessimiste, les alertes de prix et la persistance
+    des graphiques utilisateur et de leurs tracés.
   contact:
     name: Équipe NewTrading
 servers:
@@ -21,6 +22,8 @@ tags:
     description: Consultation du portefeuille virtuel, P&L, courbe d'équité et passage d'ordres
   - name: Alerts
     description: Création, consultation et suppression des alertes de franchissement de prix
+  - name: Charts
+    description: Consultation, sauvegarde (avec quotas) et suppression des graphiques utilisateur et tracés
 
 components:
   securitySchemes:
@@ -379,6 +382,81 @@ components:
           type: string
           format: date-time
 
+    ChartDrawingRequest:
+      type: object
+      required: [toolType, payload]
+      properties:
+        toolType:
+          type: string
+          maxLength: 50
+          enum: [line, trendline, shape, fibo, text]
+          example: "line"
+        payload:
+          type: object
+          additionalProperties: true
+          minProperties: 1
+          example:
+            p1:
+              time: 1700000000
+              price: 180.0
+            p2:
+              time: 1700086400
+              price: 185.0
+
+    SaveUserChartRequest:
+      type: object
+      required: [assetCode, timeframe, drawings]
+      properties:
+        assetCode:
+          type: string
+          maxLength: 12
+          example: "AAPL"
+        timeframe:
+          type: string
+          maxLength: 10
+          example: "1D"
+        drawings:
+          type: array
+          maxItems: 30
+          items:
+            $ref: '#/components/schemas/ChartDrawingRequest'
+
+    ChartDrawingDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        toolType:
+          type: string
+          example: "line"
+        payload:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+
+    UserChartDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        assetCode:
+          type: string
+          example: "AAPL"
+        timeframe:
+          type: string
+          example: "1D"
+        updatedAt:
+          type: string
+          format: date-time
+        drawings:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChartDrawingDto'
+
 paths:
   /auth/register:
     post:
@@ -645,6 +723,134 @@ paths:
           description: Alerte supprimée avec succès
         '404':
           description: Alerte introuvable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/charts:
+    get:
+      tags: [Charts]
+      summary: Liste tous les graphiques enregistrés par l'utilisateur connecté
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Liste des graphiques utilisateur et de leurs tracés
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserChartDto'
+        '401':
+          description: Authentification JWT manquante ou invalide
+    put:
+      tags: [Charts]
+      summary: Crée ou met à jour un graphique utilisateur et remplace atomiquement ses tracés
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveUserChartRequest'
+      responses:
+        '200':
+          description: Graphique sauvegardé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserChartDto'
+        '400':
+          description: Données de requête invalides
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Authentification JWT manquante ou invalide
+        '409':
+          description: Quota de 5 graphiques distincts par utilisateur dépassé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Quota de 30 éditions par graphique dépassé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/charts/{assetCode}/{timeframe}:
+    get:
+      tags: [Charts]
+      summary: Récupère le graphique d'un utilisateur pour un actif et une unité de temps
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: assetCode
+          in: path
+          required: true
+          schema:
+            type: string
+            example: "AAPL"
+        - name: timeframe
+          in: path
+          required: true
+          schema:
+            type: string
+            example: "1D"
+      responses:
+        '200':
+          description: Graphique trouvé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserChartDto'
+        '400':
+          description: Paramètres invalides
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Authentification JWT manquante ou invalide
+        '404':
+          description: Graphique introuvable pour cet utilisateur
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/charts/{chartId}:
+    delete:
+      tags: [Charts]
+      summary: Supprime un graphique appartenant à l'utilisateur connecté
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: chartId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Graphique supprimé avec succès
+        '401':
+          description: Authentification JWT manquante ou invalide
+        '403':
+          description: Accès refusé (le graphique appartient à un autre utilisateur)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Graphique introuvable
           content:
             application/json:
               schema:
